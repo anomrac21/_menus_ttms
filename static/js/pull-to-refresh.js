@@ -5,7 +5,9 @@
 (function () {
   'use strict';
 
-  var HORIZONTAL_CANCEL_RATIO = 1.2;
+  var ARM_PX = 96;
+  var TRIGGER_PX = 210;
+  var VERTICAL_RATIO = 1.85;
   var CENTER_HOLD_MS = 640;
 
   var DASHBOARD_ROOT_SELECTORS = [
@@ -35,6 +37,12 @@
     '.header-menublock-backdrop',
     '.main-header.menublock-dropdown-open .header-nav',
     '#menublock',
+    '.maplibregl-map',
+    '.maplibregl-canvas',
+    '.maplibregl-ctrl',
+    '.ttms-delivery-map',
+    '.ttms-map',
+    '.leaflet-container',
   ].join(', ');
 
   var startY = 0;
@@ -135,11 +143,6 @@
     detachTouchListeners();
   }
 
-  function centerY() {
-    var h = window.innerHeight || document.documentElement.clientHeight || 0;
-    return Math.max(180, Math.round(h * 0.5));
-  }
-
   function centerHoldMs() {
     try {
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 220;
@@ -175,18 +178,18 @@
       'font-family:var(--ttms-font-sans,system-ui,-apple-system,sans-serif);}' +
       '#ttms-ptr-indicator.ttms-ptr-visible{opacity:1;}' +
       '.ttms-ptr-scrim{position:absolute;inset:0;background:color-mix(in srgb, var(--dash-bg, var(--scheme-black, #090a13)) 72%, transparent);opacity:0;}' +
-      '.ttms-ptr-inner{position:absolute;left:50%;top:0;display:flex;flex-direction:column;align-items:center;gap:0.85rem;' +
-      'min-width:15.5rem;padding:1.55rem 1.7rem 1.35rem;border-radius:32px;' +
+      '.ttms-ptr-inner{position:absolute;left:50%;top:0;display:flex;flex-direction:row;align-items:center;gap:0.55rem;' +
+      'padding:0.5rem 0.95rem 0.5rem 0.5rem;border-radius:999px;' +
       'background:color-mix(in srgb, var(--dash-surface, var(--scheme-surface, #16181f)) 94%, transparent);' +
       'color:var(--dash-ink, var(--scheme-white, #fff));' +
-      'box-shadow:0 24px 70px color-mix(in srgb, #000 42%, transparent);' +
+      'box-shadow:0 10px 28px color-mix(in srgb, #000 28%, transparent);' +
       'transform:translate(-50%, -140%);will-change:transform;}' +
-      '.ttms-ptr-orb{width:7.25rem;height:7.25rem;border-radius:50%;display:grid;place-items:center;position:relative;' +
+      '.ttms-ptr-orb{width:2rem;height:2rem;border-radius:50%;display:grid;place-items:center;position:relative;flex:0 0 auto;' +
       'background:color-mix(in srgb, var(--dash-accent, var(--scheme-accent, #e5ad36)) 22%, transparent);' +
       'color:var(--dash-accent, var(--scheme-accent, #e5ad36));' +
       'box-shadow:inset 0 0 0 2px color-mix(in srgb, var(--dash-accent, var(--scheme-accent, #e5ad36)) 45%, transparent);}' +
-      '.ttms-ptr-icon{font-size:2.6rem;line-height:1;display:block;transition:transform .18s ease;}' +
-      '.ttms-ptr-text{font-size:1.28rem;font-weight:700;letter-spacing:-0.01em;text-align:center;}' +
+      '.ttms-ptr-icon{font-size:1.05rem;line-height:1;display:block;transition:transform .18s ease;}' +
+      '.ttms-ptr-text{font-size:0.92rem;font-weight:700;letter-spacing:-0.01em;text-align:center;white-space:nowrap;}' +
       '#ttms-ptr-indicator.ttms-ptr-ready .ttms-ptr-icon{transform:rotate(-180deg);}' +
       '#ttms-ptr-indicator.ttms-ptr-ready .ttms-ptr-orb{animation:ttms-ptr-pulse .7s ease-in-out infinite;}' +
       '#ttms-ptr-indicator.ttms-ptr-ready .ttms-ptr-orb::after{content:"";position:absolute;inset:-0.55rem;border-radius:50%;' +
@@ -210,26 +213,24 @@
     document.head.appendChild(s);
   }
 
-  function placeMessage(el, shown, scale) {
+  function placeMessage(el, progress) {
     var inner = el.querySelector('.ttms-ptr-inner');
     if (!inner) return;
-    var h = inner.offsetHeight || 210;
-    var y = shown - h / 2;
-    inner.style.transform = 'translate(-50%, ' + y + 'px) scale(' + scale + ')';
+    var y = 10 + Math.max(0, Math.min(progress, 1)) * 18;
+    inner.style.transform = 'translate(-50%, ' + y + 'px)';
   }
 
-  function setIndicatorPull(dy) {
-    var center = centerY();
-    var shown = Math.min(Math.max(dy, 0), center);
+  function setIndicatorPull(progressPx) {
+    var shown = Math.min(Math.max(progressPx, 0), TRIGGER_PX);
     lastPullPx = shown;
-    var t = shown / center;
+    var t = shown / TRIGGER_PX;
+    var ready = progressPx >= TRIGGER_PX;
     var el = ensureIndicator();
     el.classList.add('ttms-ptr-visible');
     el.classList.remove('ttms-ptr-refreshing');
     var scrim = el.querySelector('.ttms-ptr-scrim');
-    if (scrim) scrim.style.opacity = String(Math.min(0.78, t * 0.78));
-    placeMessage(el, shown, 0.78 + t * 0.3);
-    var ready = shown >= center - 8;
+    if (scrim) scrim.style.opacity = ready ? '0.22' : '0';
+    placeMessage(el, t);
     el.classList.toggle('ttms-ptr-ready', ready);
     var text = el.querySelector('.ttms-ptr-text');
     if (text) text.textContent = ready ? 'Release to refresh' : 'Pull to refresh';
@@ -243,8 +244,8 @@
       el.classList.add('ttms-ptr-visible', 'ttms-ptr-refreshing');
       el.classList.remove('ttms-ptr-ready');
       var scrim = el.querySelector('.ttms-ptr-scrim');
-      if (scrim) scrim.style.opacity = '0.78';
-      placeMessage(el, centerY(), 1.08);
+      if (scrim) scrim.style.opacity = '0.22';
+      placeMessage(el, 1);
       el.setAttribute('aria-hidden', 'false');
       if (text) text.textContent = 'Refreshing';
       return;
@@ -331,7 +332,8 @@
     }
 
     var touch = e.touches[0];
-    var dy = touch.clientY - startY;    var dx = touch.clientX - startX;
+    var dy = touch.clientY - startY;
+    var dx = touch.clientX - startX;
     if (dy <= 0) {
       window.TTMS_PTR_PULLING = false;
       lastPullPx = 0;
@@ -339,22 +341,25 @@
       return;
     }
 
-    if (Math.abs(dx) > Math.abs(dy) * HORIZONTAL_CANCEL_RATIO) {
+    var travel = Math.max(dy, Math.abs(dx));
+    if (travel > 18 && dy < Math.abs(dx) * VERTICAL_RATIO) {
       cancelPullGesture();
       return;
     }
 
-    var clamped = Math.min(dy, centerY());
-    if (clamped > 8) {
-      window.TTMS_PTR_PULLING = true;
-      try {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-      } catch (err) {
-        /* non-passive fallback */
-      }
+    if (dy < ARM_PX) {
+      hideIndicator();
+      return;
     }
-    setIndicatorPull(clamped);
+
+    window.TTMS_PTR_PULLING = true;
+    try {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    } catch (err) {
+      /* non-passive fallback */
+    }
+    setIndicatorPull(dy - ARM_PX);
   }
 
   function onTouchEnd() {
@@ -368,7 +373,7 @@
 
     tracking = false;
 
-    var reachedCenter = lastPullPx >= centerY() - 8;
+    var reachedCenter = lastPullPx >= TRIGGER_PX - 1;
     lastPullPx = 0;
 
     if (reachedCenter) {
