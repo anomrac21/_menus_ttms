@@ -999,6 +999,13 @@
 
   function promptSubscribeThenOpen() {
     var svc = window.NotificationService;
+    if (
+      svc &&
+      typeof svc.promptIOSHomeScreenInstallIfNeeded === 'function' &&
+      svc.promptIOSHomeScreenInstallIfNeeded()
+    ) {
+      return;
+    }
     if (svc && typeof svc.subscribe === 'function') {
       Promise.resolve(svc.subscribe())
         .then(function () {

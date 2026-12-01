@@ -148,11 +148,53 @@ const NotificationService = {
     );
   },
 
+  /** True Safari on iOS (not Chrome/Firefox/Edge/in-app browsers). */
+  isIOSSafari() {
+    if (!this.isIOS()) return false;
+    const ua = navigator.userAgent || '';
+    if (/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|Instagram|FBAN|FBAV|Line\//i.test(ua)) {
+      return false;
+    }
+    return /Safari/i.test(ua);
+  },
+
   isStandalonePWA() {
     return (
       window.matchMedia('(display-mode: standalone)').matches ||
       window.navigator.standalone === true
     );
+  },
+
+  /** iOS Safari must install to Home Screen before background Web Push works. */
+  shouldPromptIOSHomeScreen() {
+    return this.isIOSSafari() && !this.isStandalonePWA();
+  },
+
+  promptIOSHomeScreenInstall() {
+    if (typeof window.showAppleInstructions === 'function') {
+      window.showAppleInstructions();
+      return true;
+    }
+    if (typeof window.expandAppMenu === 'function') {
+      const el = document.getElementById('SubBtnItems');
+      if (el && el.classList.contains('hide')) {
+        window.expandAppMenu();
+      } else if (typeof window.showAppleMsg === 'function') {
+        window.showAppleMsg(0);
+      } else {
+        window.expandAppMenu();
+      }
+      return true;
+    }
+    alert(this.getIOSPushRequirementMessage());
+    return true;
+  },
+
+  /** @returns {boolean} true if the Apple guide was shown and the caller should stop. */
+  promptIOSHomeScreenInstallIfNeeded() {
+    if (!this.shouldPromptIOSHomeScreen()) return false;
+    this.promptIOSHomeScreenInstall();
+    return true;
   },
 
   /** iOS only delivers Web Push to home-screen PWAs (iOS 16.4+). */
@@ -1025,15 +1067,23 @@ const NotificationService = {
   /**
    * Subscribe to notifications
    */
-  async subscribe() {
+  async subscribe(opts) {
+    const quiet = !!(opts && opts.quiet);
     try {
       const platform = 'web';
       await this.waitForAuthReady();
+
+      // iOS Safari: show Add to Home Screen guide before permission / push.
+      if (this.shouldPromptIOSHomeScreen()) {
+        const iosMsg = this.getIOSPushRequirementMessage();
+        if (!quiet) this.promptIOSHomeScreenInstall();
+        return { ok: false, message: iosMsg, needsHomeScreen: true };
+      }
       
       // Check if browser supports notifications
       if (!('Notification' in window)) {
-        alert('This browser does not support notifications.');
-        return;
+        if (!quiet) alert('This browser does not support notifications.');
+        return { ok: false, message: 'This browser does not support notifications.' };
       }
 
       // Check if service worker is registered
@@ -1048,8 +1098,8 @@ const NotificationService = {
       // Request permission
       const permission = await Notification.requestPermission();
       if (permission !== 'granted') {
-        alert('Notification permission denied. Please enable notifications in your browser settings.');
-        return;
+        if (!quiet) alert('Notification permission denied. Please enable notifications in your browser settings.');
+        return { ok: false, message: 'Notification permission denied.' };
       }
 
       const userId = this.generateUserID();
@@ -1064,7 +1114,12 @@ const NotificationService = {
       const apiUrl = resolveNotifyConfig().apiUrl || `${this.notifyServiceUrl}/api/v1`;
 
       if (this.isIOS() && !this.isStandalonePWA()) {
-        throw new Error(this.getIOSPushRequirementMessage());
+        const iosMsg = this.getIOSPushRequirementMessage();
+        if (!quiet) {
+          if (this.isIOSSafari()) this.promptIOSHomeScreenInstall();
+          else alert(iosMsg);
+        }
+        return { ok: false, message: iosMsg, needsHomeScreen: true };
       }
 
       let pushSubscription = null;
@@ -1181,10 +1236,13 @@ const NotificationService = {
       if (window.NotifyInbox && typeof window.NotifyInbox.refresh === 'function') {
         window.NotifyInbox.refresh();
       }
-      this.showMessage(
-        'Alerts enabled! You will receive push notifications on this device even when the menu is closed.',
-        'success'
-      );
+      if (!quiet) {
+        this.showMessage(
+          'Alerts enabled! You will receive push notifications on this device even when the menu is closed.',
+          'success'
+        );
+      }
+      return { ok: true };
     } catch (error) {
       console.error('Subscription error:', error);
       let errorMessage = (error && error.message) ? error.message : String(error);
@@ -1192,7 +1250,8 @@ const NotificationService = {
         errorMessage =
           'Unable to connect to notify.ttmenus.com. Check that clientDomain is set (e.g. menudemo.ttmenus.com in hugo.toml), not localhost.';
       }
-      this.showMessage('Failed to subscribe: ' + errorMessage, 'error');
+      if (!quiet) this.showMessage('Failed to subscribe: ' + errorMessage, 'error');
+      return { ok: false, message: errorMessage };
     }
   },
 
@@ -2465,6 +2524,9 @@ const NotificationService = {
    * Toggle subscription (or re-register background push if it was lost)
    */
   toggle() {
+    if (!this.subscriptionId && this.promptIOSHomeScreenInstallIfNeeded()) {
+      return;
+    }
     if (this.subscriptionId) {
       const pushManager =
         this.serviceWorkerRegistration && this.serviceWorkerRegistration.pushManager;

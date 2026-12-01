@@ -301,6 +301,23 @@ function showAppleMsg(x) {
     }
   }
 
+/** Always open the iOS Safari “Add to Home Screen” guide (does not toggle closed). */
+function showAppleInstructions() {
+  var subBtnItems = document.getElementById("SubBtnItems");
+  if (subBtnItems) {
+    subBtnItems.classList.remove('hide');
+  }
+  var appleMessage = document.getElementById("appleMessage");
+  if (appleMessage && appleMessage.classList) {
+    appleMessage.classList.remove('appleInstallHide');
+  }
+  if (typeof showAppleMsg === 'function') {
+    showAppleMsg(0);
+  }
+}
+
+window.showAppleInstructions = showAppleInstructions;
+
   // Function to reload app.js functionality after DOM changes
   function reloadAppJS() {
     console.log('reloadAppJS called');
