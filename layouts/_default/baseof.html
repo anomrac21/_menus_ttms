@@ -30,7 +30,7 @@
 {{- $isDeliveryPage := eq .Layout "delivery-order" -}}
 {{- $isMenuReelsPage := and (not $multiLocHome) (or .IsHome (eq .Layout "location-home") $isLocationHome $isMenuCategoryList $isTaxonomyTerm) -}}
 <!DOCTYPE html>
-<html lang="{{ site.Language.LanguageCode }}" dir="{{ or site.Language.LanguageDirection `ltr` }}"{{ if $isMenuReelsPage }} class="menu-reels-mode"{{ end }}{{ if $isPaymentReturn }} class="ttms-payment-return"{{ end }}>
+<html lang="{{ site.Language.LanguageCode }}" dir="{{ or site.Language.LanguageDirection `ltr` }}" data-theme="dark"{{ if $isMenuReelsPage }} class="menu-reels-mode"{{ end }}{{ if $isPaymentReturn }} class="ttms-payment-return"{{ end }}>
 <head>
   {{ partial "head.html" . }}
 </head>

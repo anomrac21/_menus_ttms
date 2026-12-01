@@ -364,7 +364,7 @@ html.menu-nav-smooth .menu-reels-track {
     overscroll-behavior-y: auto;
 }
 
-/* Two dishes per row from the desktop header width up. */
+/* Two dishes per row from the desktop header width up; three on wide desktops. */
 @media (min-width: 769px) {
     #menu-reels-track {
         display: grid;
@@ -379,6 +379,12 @@ html.menu-nav-smooth .menu-reels-track {
     #menu-reels-track .menu-reels-slide:not(.menu-item-card),
     #menu-reels-track .ads-reels-slide {
         grid-column: 1 / -1;
+    }
+}
+
+@media (min-width: 1024px) {
+    #menu-reels-track {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
 

@@ -6,8 +6,7 @@
     var t = localStorage.getItem('theme');
     if (t === 'light') dark = false;
     else if (t === 'dark') dark = true;
-    if (dark) document.documentElement.setAttribute('data-theme', 'dark');
-    else document.documentElement.removeAttribute('data-theme');
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
   } catch (e) {
     document.documentElement.setAttribute('data-theme', 'dark');
   }

@@ -1,0 +1,12 @@
+{{/* Set data-theme early without loading dashboard-theme.css (safe on public menus). */}}
+<script>
+(function () {
+  var dark = true;
+  try {
+    var t = localStorage.getItem('theme');
+    if (t === 'light') dark = false;
+    else if (t === 'dark') dark = true;
+  } catch (e) { /* default dark */ }
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+})();
+</script>

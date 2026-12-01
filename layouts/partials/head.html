@@ -230,7 +230,7 @@
 </style>
 
 <!-- Preload critical loader resources FIRST -->
-<link rel="preload" href="https://cdn.ttmenus.com/branding/ttmenus/ttmenus.gif" as="image" fetchpriority="high">
+<link rel="preload" href="https://www.ttmenus.com/branding/ttmenus.gif" as="image" fetchpriority="high">
 <link rel="preload" href="/branding/favicon192.webp" as="image" fetchpriority="high">
 {{- if .IsHome -}}
   {{- if .Params.image -}}
@@ -859,6 +859,8 @@ window.TTMS_CPS_COLLECT_ONLY = {{ eq site.Params.cpsCollectOnly true }};
 <link rel="stylesheet" href="{{ partial "head/asset-url.html" "/css/scheme-tokens.css" }}"/>
 {{- if $dashboardLayout -}}
 {{ partial "dashboard/theme-boot.html" . }}
+{{- else -}}
+{{ partial "dashboard/theme-boot-attr.html" . }}
 {{- end -}}
 {{ partial "head/stylesheet-pair.html" (dict "href" "/css/typography.css" "sync" true) }}
 <link rel="stylesheet" href="{{ partial "head/asset-url.html" "/css/custom.css" }}"/>
@@ -1162,6 +1164,7 @@ window.MENU_CONFIG = {
 {{ partial "head/stylesheet-pair.html" (dict "href" "/css/hero-cta.css") }}
 {{- end -}}
 {{- end -}}
+<link rel="stylesheet" href="{{ partial "head/asset-url.html" "/css/ttms-logo-mono.css" }}"/>
 {{ if default false site.Params.features.notifications }}
 {{ partial "head/stylesheet-pair.html" (dict "href" "/css/notifications.css") }}
 {{ partial "head/stylesheet-pair.html" (dict "href" "/css/notify-inbox.css" "lg" false) }}

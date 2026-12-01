@@ -28,11 +28,7 @@
   function applyTheme(theme) {
     var next = theme === 'dark' ? 'dark' : 'light';
     var root = document.documentElement;
-    if (next === 'dark') {
-      root.setAttribute('data-theme', 'dark');
-    } else {
-      root.removeAttribute('data-theme');
-    }
+    root.setAttribute('data-theme', next);
     storageSet(next);
     var nightBtn = document.getElementById('night-mode');
     var lightBtn = document.getElementById('light-mode');
