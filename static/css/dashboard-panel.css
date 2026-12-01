@@ -2,7 +2,7 @@
  * TT Menus side dashboard panel (#dashboard): glass overlay matching cart/search/footer.
  */
 
-#dashboard.dashboard-panel {
+ #dashboard.dashboard-panel {
     --dashboard-accent: color-mix(in srgb, var(--selected-button-color3) 55%, var(--dash-ink));
     --dashboard-ink: var(--main-text-color);
     --dashboard-ink-muted: color-mix(in srgb, var(--main-text-color) 62%, transparent);
@@ -139,9 +139,8 @@
 }
 
 #dashboard.dashboard-panel .dashboard-header-logo--gif {
-    height: 3.2em;
+    height: 4em;
     object-fit: contain;
-    top: -8px;
     transition: transform 0.3s ease;
     position: relative;
 }

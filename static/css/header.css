@@ -3,7 +3,7 @@
  * Beautiful, user-friendly header with glass-morphism effects
  */
 
-:root {
+ :root {
     --ttms-safe-top: 0px;
     --ttms-safe-top: constant(safe-area-inset-top, 0px);
     --ttms-safe-top: env(safe-area-inset-top, 0px);
@@ -300,9 +300,7 @@ body > #ttms-site-header.site-header {
     display: block;
     flex: 0 0 auto;
     width: auto;
-    height: 2.85rem;
-    max-width: 3.15rem;
-    max-height: 2.85rem;
+    height: 4em;
     object-fit: contain;
     object-position: center;
     top: 0;
@@ -1224,9 +1222,6 @@ body.menublock-dropdown-open {
 }
 
 #dashboardBtn img {
-    height: 2.45em;
-    max-width: 2.8em;
-    max-height: 2.45em;
 }
 
 .header-leading .logo-container.header-logo .logo,
