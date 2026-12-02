@@ -45,6 +45,7 @@ class TTMSAnalytics {
 
       this.setCustomDimensions();
       this.captureCampaignAttribution();
+      this.trackTrafficChannel();
       this.trackPageEngagement();
       this.observeAdImpressions();
       this.setupScrollTracking();
@@ -124,6 +125,114 @@ class TTMSAnalytics {
     if (campaign || keyword || source || medium) {
       console.log('📣 Campaign attribution set:', { campaign, keyword, source, medium, content });
     }
+  }
+
+  /**
+   * Classify how this visit arrived into one traffic channel and send it once per visit.
+   * Channels (priority order):
+   *   1. QR code in restaurant: utm_medium=qr or utm_source=qr on the QR link
+   *   2. TTMenus discovery: utm_source=ttmenus, or a referrer on a ttmenus.com site
+   *   3. Ad campaign: paid utm_medium (cpc, ppc, paid, ads, display...), gclid, or any utm_campaign
+   *   4. Social media: utm_medium=social, or a referrer from a social network
+   *   5. Google: utm_source=google, or a referrer from a Google domain
+   *   6. Direct / other: everything else
+   */
+  trackTrafficChannel() {
+    if (!this.enabled || typeof _paq === 'undefined') return;
+
+    // A Matomo visit ends after 30 minutes idle; keep one channel event per visit.
+    const storageKey = 'ttms_traffic_channel';
+    const visitWindowMs = 30 * 60 * 1000;
+    const now = Date.now();
+    try {
+      const prev = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
+      if (prev && now - prev.at < visitWindowMs) {
+        sessionStorage.setItem(storageKey, JSON.stringify({ at: now, channel: prev.channel }));
+        return;
+      }
+    } catch (e) {
+      /* sessionStorage unavailable: fall through and track */
+    }
+
+    const channel = this.classifyTrafficChannel();
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify({ at: now, channel }));
+    } catch (e) {
+      /* ignore */
+    }
+    this.trackEvent('Traffic', 'Channel', channel);
+    console.log('🧭 Traffic channel tracked:', channel);
+  }
+
+  /**
+   * Pick the traffic channel label for the current landing visit.
+   */
+  classifyTrafficChannel() {
+    const CHANNEL = {
+      QR: 'QR code (in restaurant)',
+      TTMENUS: 'TTMenus discovery',
+      ADS: 'Ad campaign',
+      SOCIAL: 'Social media',
+      GOOGLE: 'Google',
+      OTHER: 'Direct / other',
+    };
+    let params;
+    try {
+      params = new URLSearchParams(window.location.search || '');
+    } catch (e) {
+      params = new URLSearchParams();
+    }
+    const pick = (...keys) => {
+      for (const key of keys) {
+        const v = params.get(key);
+        if (v) return v.trim().toLowerCase();
+      }
+      return '';
+    };
+    const utmSource = pick('utm_source', 'mtm_source', 'pk_source');
+    const utmMedium = pick('utm_medium', 'mtm_medium', 'pk_medium');
+    const utmCampaign = pick('utm_campaign', 'mtm_campaign', 'pk_campaign', 'piwik_campaign');
+    const hasClickId = params.has('gclid') || params.has('msclkid');
+
+    const ownHost = (window.location.hostname || '').toLowerCase().replace(/^www\./, '');
+    const referrerHost = this.hostFromUrl(document.referrer);
+    const fromOwnSite = !referrerHost || referrerHost === ownHost;
+
+    if (/^(qr|qrcode|qr-code)$/.test(utmMedium) || /^(qr|qrcode|qr-code)$/.test(utmSource)) {
+      return CHANNEL.QR;
+    }
+    if (utmSource === 'ttmenus' || (!fromOwnSite && /(^|\.)ttmenus\.com$/.test(referrerHost))) {
+      return CHANNEL.TTMENUS;
+    }
+    if (
+      /^(cpc|ppc|paid|paid_social|paidsocial|paid-social|display|ad|ads|advert|advertising|sponsored)$/.test(utmMedium) ||
+      hasClickId
+    ) {
+      return CHANNEL.ADS;
+    }
+    if (utmMedium === 'social' || (!fromOwnSite && this.isSocialHost(referrerHost))) {
+      return CHANNEL.SOCIAL;
+    }
+    if (utmSource === 'google' || (!fromOwnSite && /(^|\.)google\.[a-z.]+$/.test(referrerHost))) {
+      return CHANNEL.GOOGLE;
+    }
+    if (utmCampaign) {
+      return CHANNEL.ADS;
+    }
+    return CHANNEL.OTHER;
+  }
+
+  hostFromUrl(url) {
+    if (!url) return '';
+    try {
+      return new URL(url).hostname.toLowerCase().replace(/^www\./, '');
+    } catch (e) {
+      return '';
+    }
+  }
+
+  isSocialHost(host) {
+    return /(^|\.)(facebook\.com|fb\.com|instagram\.com|tiktok\.com|whatsapp\.com|wa\.me|t\.co|twitter\.com|x\.com|youtube\.com|youtu\.be|linkedin\.com|pinterest\.com|snapchat\.com|threads\.net|reddit\.com)$/.test(host || '');
   }
 
   /**

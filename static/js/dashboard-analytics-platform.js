@@ -818,6 +818,7 @@
       el.textContent = count(bit[1]);
       el.setAttribute('aria-label', bit[2] + ': ' + count(bit[1]));
     });
+    setText('insightsChannels', channelHtml(data.channels));
     setText('insightsSources', namedTable(data.sources, 'Source'));
     setText('insightsCampaigns', campaignHtml(data.campaigns));
     setText('insightsDevices', namedTable(data.devices, 'Device'));
@@ -986,6 +987,14 @@
       return cleanPromotionRows(Array.isArray(data.promotions) ? data.promotions : []).length > 0;
     }
     return cleanPromotionRows(Array.isArray(data.promotions) ? data.promotions : []).length > 0;
+  }
+
+  // Guest channel buckets sent by analytics-tracking.js (QR in restaurant, TTMenus discovery, Google, social, ads, direct/other).
+  function channelHtml(rows) {
+    if (!rows || !rows.length) {
+      return '<p class="dashboard-analytics-subtitle">Channels appear once guests visit with this update: QR code in restaurant, TTMenus discovery, Google, social media, ad campaigns, and direct.</p>';
+    }
+    return namedTable(rows, 'Channel', 'Visits');
   }
 
   function campaignHtml(rows) {
