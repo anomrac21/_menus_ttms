@@ -818,7 +818,7 @@
       el.textContent = count(bit[1]);
       el.setAttribute('aria-label', bit[2] + ': ' + count(bit[1]));
     });
-    setText('insightsChannels', channelHtml(data.channels));
+    setText('insightsChannels', channelHtml(data.trafficChannels || data.channels));
     setText('insightsSources', namedTable(data.sources, 'Source'));
     setText('insightsCampaigns', campaignHtml(data.campaigns));
     setText('insightsDevices', namedTable(data.devices, 'Device'));
