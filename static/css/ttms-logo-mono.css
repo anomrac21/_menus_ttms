@@ -28,8 +28,8 @@ html[data-theme="light"] .ttms-logo-mono {
   filter: invert(1) !important;
 }
 
-/* Wordmark: keep drop-shadow while inverting on dark panels */
-#dashboard.dashboard-panel .dashboard-header-logo--wordmark.ttms-logo-mono {
+/* Wordmark: keep drop-shadow while inverting on dark panels (light panels stay black ink) */
+html:not([data-theme="light"]) #dashboard.dashboard-panel .dashboard-header-logo--wordmark.ttms-logo-mono {
   filter: invert(1) drop-shadow(0 2px 6px color-mix(in srgb, var(--dash-black, #000) 35%, transparent)) !important;
 }
 
