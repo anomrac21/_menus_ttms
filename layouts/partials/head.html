@@ -825,8 +825,13 @@
 {{- if $menuPublicSite -}}
 <script src="{{ partial "head/asset-url.html" "/js/dashboard-panel.js" }}" defer></script>
 <script>
-window.CPS_SERVICE_URL = window.CPS_SERVICE_URL || {{ (site.Params.cpsServiceUrl | default "https://cps.ttmenus.com") | jsonify }};
-window.TTMS_CPS_COLLECT_ONLY = {{ eq site.Params.cpsCollectOnly true }};
+{{- /* Strip quoted params the same way as the hub — jsonify alone can leave CPS_SERVICE_URL as "\"https://…\"" and the listing POST never leaves the site. */ -}}
+{{- $cpsUrl := site.Params.cpsServiceUrl | default "https://cps.ttmenus.com" -}}
+{{- $cpsUrl = $cpsUrl | strings.TrimSpace | replaceRE `\\` "" | strings.TrimSuffix "/" -}}
+{{- range seq 3 }}{{- $cpsUrl = $cpsUrl | replaceRE `^["']+|["']+$` "" | strings.TrimSpace }}{{- end -}}
+window.CPS_SERVICE_URL = window.CPS_SERVICE_URL || {{ $cpsUrl | jsonify }};
+{{- /* sprig `default` treats false as empty — only opt in when explicitly true. */ -}}
+window.TTMS_CPS_COLLECT_ONLY = {{ or (eq site.Params.cpsCollectOnly true) (eq (printf "%v" site.Params.cpsCollectOnly) "true") }};
 </script>
 <script src="{{ partial "head/asset-url.html" "/js/dashboard-leads.js" }}" defer></script>
 <script src="{{ partial "head/asset-url.html" "/js/dine-account.js" }}" defer></script>

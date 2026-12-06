@@ -16,9 +16,21 @@
     return raw;
   }
 
+  function normalizeConfigUrl(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    var prev;
+    do {
+      prev = s;
+      if ((s.charAt(0) === '"' && s.charAt(s.length - 1) === '"') || (s.charAt(0) === "'" && s.charAt(s.length - 1) === "'")) {
+        s = s.slice(1, -1).trim();
+      }
+    } while (s !== prev);
+    return s;
+  }
+
   function getCpsBaseUrl() {
     var raw = (typeof window !== 'undefined' && window.CPS_SERVICE_URL) ? String(window.CPS_SERVICE_URL) : '';
-    return raw.trim().replace(/\/+$/, '');
+    return normalizeConfigUrl(raw).replace(/\/+$/, '');
   }
 
   function isCpsCollectOnlyMode() {
@@ -27,9 +39,13 @@
   }
 
   function getBearerToken() {
-    var ac = window.AuthClient;
-    var t = ac && typeof ac.getAccessToken === 'function' ? ac.getAccessToken() : '';
-    return t ? 'Bearer ' + t : '';
+    try {
+      var ac = window.AuthClient;
+      var t = ac && typeof ac.getAccessToken === 'function' ? ac.getAccessToken() : '';
+      return t ? 'Bearer ' + t : '';
+    } catch (_) {
+      return '';
+    }
   }
   function getValue(form, name) {
     if (!form) return '';
