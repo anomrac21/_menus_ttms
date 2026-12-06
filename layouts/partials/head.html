@@ -825,11 +825,11 @@
 {{- if $menuPublicSite -}}
 <script src="{{ partial "head/asset-url.html" "/js/dashboard-panel.js" }}" defer></script>
 <script>
-{{- /* Strip quoted params the same way as the hub — jsonify alone can leave CPS_SERVICE_URL as "\"https://…\"" and the listing POST never leaves the site. */ -}}
+{{- /* Match AUTH_SERVICE_URL: plain string assign. jsonify + minify was emitting '"https://…"' so listing POSTs never left the site. */ -}}
 {{- $cpsUrl := site.Params.cpsServiceUrl | default "https://cps.ttmenus.com" -}}
 {{- $cpsUrl = $cpsUrl | strings.TrimSpace | replaceRE `\\` "" | strings.TrimSuffix "/" -}}
 {{- range seq 3 }}{{- $cpsUrl = $cpsUrl | replaceRE `^["']+|["']+$` "" | strings.TrimSpace }}{{- end -}}
-window.CPS_SERVICE_URL = window.CPS_SERVICE_URL || {{ $cpsUrl | jsonify }};
+window.CPS_SERVICE_URL = window.CPS_SERVICE_URL || "{{ $cpsUrl }}";
 {{- /* sprig `default` treats false as empty — only opt in when explicitly true. */ -}}
 window.TTMS_CPS_COLLECT_ONLY = {{ or (eq site.Params.cpsCollectOnly true) (eq (printf "%v" site.Params.cpsCollectOnly) "true") }};
 </script>
