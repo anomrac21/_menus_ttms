@@ -1503,6 +1503,8 @@ window.SiteConfig.notifyServiceUrl = window.NOTIFY_CONFIG.serviceUrl;
 {{- $payProvider := site.Params.paymentService.provider | default "fiserv" -}}
 {{- $paySuccessUrl := site.Params.paymentService.successUrl | default "" -}}
 {{- $payCancelUrl := site.Params.paymentService.cancelUrl | default "" -}}
+{{- $payClientEmail := site.Params.social.email | default "" -}}
+{{- $payRestaurantName := site.Title | default "" -}}
 <link rel="preconnect" href="{{ $payApiUrl }}" crossorigin>
 <script>
 window.PAYMENT_CONFIG = {
@@ -1511,6 +1513,8 @@ window.PAYMENT_CONFIG = {
   apiKey: "{{ site.Params.paymentService.apiKey | default "" }}",
   direct: {{ if site.Params.paymentService.direct }}true{{ else }}false{{ end }},
   clientId: "{{ $payClientId }}",
+  clientEmail: "{{ $payClientEmail }}",
+  restaurantName: "{{ $payRestaurantName }}",
   currency: "{{ $payCurrency }}",
   provider: "{{ $payProvider }}",
   successUrl: "{{ $paySuccessUrl }}",

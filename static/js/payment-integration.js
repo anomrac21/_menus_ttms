@@ -227,8 +227,86 @@
     return res.json();
   }
 
+  function currentPayerEmail() {
+    var diner = readDiner();
+    if (diner && diner.email) {
+      return String(diner.email).trim();
+    }
+    try {
+      if (window.AuthClient && typeof window.AuthClient.getCurrentUser === 'function') {
+        var user = window.AuthClient.getCurrentUser();
+        if (user && user.email) {
+          return String(user.email).trim();
+        }
+      }
+    } catch (_) { /* ignore */ }
+    return '';
+  }
+
+  function looksLikeEmail(value) {
+    var email = String(value || '').trim();
+    return email.indexOf('@') > 0 && email.indexOf('.') > email.indexOf('@');
+  }
+
+  function normalizeLineItems(items) {
+    if (!Array.isArray(items)) {
+      return [];
+    }
+    return items.map(function (item) {
+      if (!item || typeof item !== 'object') {
+        return null;
+      }
+      var name = String(item.item || item.name || item.title || '').trim();
+      if (!name) {
+        return null;
+      }
+      var qty = Number(item.quantity != null ? item.quantity : item.qty);
+      if (!(qty > 0)) {
+        qty = 1;
+      }
+      var unit = item.price != null ? item.price : item.unit_amount;
+      var notes = [];
+      if (item.modification) notes.push(String(item.modification));
+      if (Array.isArray(item.additions) && item.additions.length) {
+        notes.push('Additions: ' + item.additions.join(', '));
+      }
+      if (Array.isArray(item.sides) && item.sides.length) {
+        notes.push('Sides: ' + item.sides.join(', '));
+      }
+      if (item.notes) notes.push(String(item.notes));
+      return {
+        name: name,
+        quantity: qty,
+        unit_amount: unit != null && unit !== '' ? Number(unit).toFixed(2) : '',
+        notes: notes.filter(Boolean).join('; ')
+      };
+    }).filter(Boolean);
+  }
+
+  function ensurePayerEmail(context) {
+    context = context || {};
+    if (looksLikeEmail(context.payerEmail)) {
+      return String(context.payerEmail).trim();
+    }
+    var known = currentPayerEmail();
+    if (looksLikeEmail(known)) {
+      context.payerEmail = known;
+      return known;
+    }
+    var entered = window.prompt('Enter your email for the payment receipt:');
+    if (!looksLikeEmail(entered)) {
+      return '';
+    }
+    context.payerEmail = String(entered).trim();
+    return context.payerEmail;
+  }
+
   async function createPayment(context) {
     var idempotencyKey = buildIdempotencyKey(context);
+    var lineItems = normalizeLineItems(context && context.items);
+    var subtotal = typeof price !== 'undefined' ? Number(price) : null;
+    var tax = typeof vatcost !== 'undefined' ? Number(vatcost) : null;
+    var serviceCharge = typeof servicecost !== 'undefined' ? Number(servicecost) : null;
     var body = {
       amount: Number(context.amount).toFixed(2),
       currency: context.currency || cfg().currency || 'TTD',
@@ -241,11 +319,32 @@
       metadata: {
         flow: 'menu_order',
         client_id: cfg().clientId || '',
+        restaurant_name: cfg().restaurantName || '',
         location: context.location || '',
         order_mode: context.orderMode || '',
-        table_number: context.tableNumber || ''
+        table_number: context.tableNumber || '',
+        description: context.description || 'Menu order'
       }
     };
+    if (looksLikeEmail(context && context.payerEmail)) {
+      body.metadata.payer_email = String(context.payerEmail).trim().toLowerCase();
+      body.metadata.customer_email = body.metadata.payer_email;
+    }
+    if (cfg().clientEmail) {
+      body.metadata.client_email = String(cfg().clientEmail).trim();
+    }
+    if (lineItems.length) {
+      body.metadata.line_items_json = JSON.stringify(lineItems);
+    }
+    if (subtotal != null && !isNaN(subtotal)) {
+      body.metadata.subtotal = subtotal.toFixed(2);
+    }
+    if (tax != null && !isNaN(tax) && tax > 0) {
+      body.metadata.tax = tax.toFixed(2);
+    }
+    if (serviceCharge != null && !isNaN(serviceCharge) && serviceCharge > 0) {
+      body.metadata.service_charge = serviceCharge.toFixed(2);
+    }
     if (context && context.dinerSession) {
       body.metadata.diner_session = context.dinerSession;
     }
@@ -527,6 +626,10 @@
       context = context || this.getOrderPaymentContext();
       if (!context.amount || Number(context.amount) <= 0) {
         alert('Your cart total must be greater than zero to pay online.');
+        return false;
+      }
+      if (!ensurePayerEmail(context)) {
+        alert('An email address is required so we can send your payment receipt.');
         return false;
       }
 
