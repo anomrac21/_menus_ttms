@@ -614,8 +614,8 @@ html.menu-nav-smooth .menu-reels-track {
         justify-self: stretch;
     }
 
-    html.menu-nav-smooth[data-menu-layout="list"] #menu-reels-track .menu-reels-slide:not(.menu-reels-slide--bottom-ads),
-    html.menu-nav-smooth[data-menu-layout="grid"] #menu-reels-track .menu-reels-slide:not(.menu-reels-slide--bottom-ads),
+    html.menu-nav-smooth[data-menu-layout="list"] #menu-reels-track .menu-reels-slide:not(.menu-reels-slide--bottom-ads):not(.menu-reels-slide--intro),
+    html.menu-nav-smooth[data-menu-layout="grid"] #menu-reels-track .menu-reels-slide:not(.menu-reels-slide--bottom-ads):not(.menu-reels-slide--intro),
     html.menu-nav-smooth[data-menu-layout="list"] .menu-item-card.menu-reels-slide,
     html.menu-nav-smooth[data-menu-layout="grid"] .menu-item-card.menu-reels-slide {
         width: 100%;
@@ -776,8 +776,7 @@ html.menu-nav-smooth .menu-reels-track {
     }
 
     html.menu-nav-smooth[data-menu-layout="list"] #menu-reels-track .menu-header.menu-reels-slide,
-    html.menu-nav-smooth[data-menu-layout="list"] #menu-reels-track .menu-reels-slide--contact,
-    html.menu-nav-smooth[data-menu-layout="list"] #menu-reels-track .menu-reels-slide--intro {
+    html.menu-nav-smooth[data-menu-layout="list"] #menu-reels-track .menu-reels-slide--contact {
         grid-column: 1 / -1;
         width: calc(100% + 1.1rem);
         max-width: none;
@@ -821,6 +820,18 @@ html[data-menu-layout="grid"] #menu-reels-track .menu-reels-slide--bottom-ads {
     margin-inline: 0 !important;
     scroll-snap-align: start;
     overflow: hidden;
+}
+
+html.menu-nav-smooth:not(.ttms-photos-collapsed)[data-menu-layout="list"] #menu-reels-track .menu-reels-slide--intro,
+html.menu-nav-smooth:not(.ttms-photos-collapsed)[data-menu-layout="grid"] #menu-reels-track .menu-reels-slide--intro {
+    container-type: size;
+    container-name: introreel;
+    display: flex;
+    height: var(--ttms-reel-slide-height, calc(100dvh - var(--ttms-header-height, 5em))) !important;
+    min-height: 0 !important;
+    max-height: var(--ttms-reel-slide-height, calc(100dvh - var(--ttms-header-height, 5em))) !important;
+    overflow: hidden;
+    scroll-snap-align: start;
 }
 
 html[data-menu-layout="list"] #menu-reels-track .ads-reels-slide .ad-portrait,
