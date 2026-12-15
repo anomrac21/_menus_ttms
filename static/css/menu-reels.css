@@ -193,13 +193,15 @@ html.menu-nav-smooth #menu-reels-track .menu-reels-slide--bottom-ads section.men
 html.menu-nav-smooth #menu-reels-track .menu-reels-slide--bottom-ads #ads-list,
 html.menu-nav-smooth #menu-reels-track .menu-reels-slide--bottom-ads #ads-list[data-aos],
 html.menu-nav-smooth #menu-reels-track .menu-reels-slide--bottom-ads .inner.ads-list--preview {
-    flex: 1 1 auto;
+    flex: 0 1 auto;
+    align-self: center;
     height: 100%;
     min-height: 0;
     max-height: none;
-    width: 100%;
-    max-width: none;
-    margin: 0;
+    width: min(100%, 420px);
+    max-width: 420px;
+    margin-inline: auto;
+    border-radius: 12px;
     opacity: 1 !important;
     transform: none !important;
     visibility: visible !important;
@@ -319,11 +321,18 @@ body.menu-reels-mode .bottomads.menu-reels-bottom-ads-in-track {
     pointer-events: auto !important;
 }
 
-/* Image ads must fit the slide. 100dvw is the browser window, so the creative
-   overflows the menu column and the right side is clipped. */
+/* Sponsored slide keeps the phone ad: a centered portrait card, not a wide desktop strip. */
+#menu-reels-track .menu-reels-slide--bottom-ads #pageadscontainer section .inner.ads-list--preview {
+    width: min(100%, 420px) !important;
+    max-width: 420px !important;
+    height: 100% !important;
+    margin-inline: auto !important;
+    border-radius: 12px;
+}
+
 #menu-reels-track .menu-reels-slide--bottom-ads #pageadscontainer section .inner .ad-panel {
     width: 100% !important;
-    max-width: 100% !important;
+    max-width: 420px !important;
     height: 100% !important;
     min-height: 0 !important;
     left: 0 !important;
@@ -343,7 +352,7 @@ body.menu-reels-mode .bottomads.menu-reels-bottom-ads-in-track {
 
 #menu-reels-track .menu-reels-slide--bottom-ads #pageadscontainer section .inner .ad-panel img.ad-portrait,
 #menu-reels-track .menu-reels-slide--bottom-ads #pageadscontainer section .inner .ad-panel video.ad-video {
-    object-fit: contain !important;
+    object-fit: cover !important;
 }
 
 /* Community Photos intro + location picker: hide bottom nav + settings popover */
@@ -407,6 +416,13 @@ html.menu-nav-smooth .menu-reels-track {
     #menu-reels-track .menu-reels-slide:not(.menu-item-card),
     #menu-reels-track .ads-reels-slide {
         grid-column: 1 / -1;
+    }
+
+    #menu-reels-track .menu-reels-slide--bottom-ads {
+        width: calc(100% + 1.5rem);
+        max-width: none;
+        margin-inline: -0.75rem;
+        justify-self: stretch;
     }
 
     #menu-reels-track .menu-item-card.menu-reels-slide {
@@ -598,8 +614,8 @@ html.menu-nav-smooth .menu-reels-track {
         justify-self: stretch;
     }
 
-    html.menu-nav-smooth[data-menu-layout="list"] #menu-reels-track .menu-reels-slide,
-    html.menu-nav-smooth[data-menu-layout="grid"] #menu-reels-track .menu-reels-slide,
+    html.menu-nav-smooth[data-menu-layout="list"] #menu-reels-track .menu-reels-slide:not(.menu-reels-slide--bottom-ads),
+    html.menu-nav-smooth[data-menu-layout="grid"] #menu-reels-track .menu-reels-slide:not(.menu-reels-slide--bottom-ads),
     html.menu-nav-smooth[data-menu-layout="list"] .menu-item-card.menu-reels-slide,
     html.menu-nav-smooth[data-menu-layout="grid"] .menu-item-card.menu-reels-slide {
         width: 100%;
@@ -607,6 +623,20 @@ html.menu-nav-smooth .menu-reels-track {
         min-height: 0;
         max-height: none;
         scroll-snap-align: none;
+        scroll-snap-stop: normal;
+    }
+
+    html.menu-nav-smooth[data-menu-layout="list"] #menu-reels-track .menu-reels-slide--bottom-ads,
+    html.menu-nav-smooth[data-menu-layout="grid"] #menu-reels-track .menu-reels-slide--bottom-ads {
+        grid-column: 1 / -1;
+        width: calc(100% + 1.1rem);
+        max-width: none;
+        margin-inline: -0.55rem;
+        justify-self: stretch;
+        height: var(--ttms-reel-slide-height, calc(100dvh - var(--ttms-header-height, 5em)));
+        min-height: var(--ttms-reel-slide-height, calc(100dvh - var(--ttms-header-height, 5em)));
+        max-height: var(--ttms-reel-slide-height, calc(100dvh - var(--ttms-header-height, 5em)));
+        scroll-snap-align: start;
         scroll-snap-stop: normal;
     }
 
@@ -774,6 +804,34 @@ html.menu-nav-smooth .menu-reels-track {
     html[data-menu-layout="list"] #menu-reels-track .menu-item-card.menu-reels-slide .menu-item-row-top {
         grid-row: 3;
     }
+}
+
+/* List and grid change the dishes. Promotions and sponsored ads stay the phone reel in both. */
+html[data-menu-layout="list"] #menu-reels-track .ads-reels-slide,
+html[data-menu-layout="grid"] #menu-reels-track .ads-reels-slide,
+html[data-menu-layout="list"] #menu-reels-track .menu-reels-slide--bottom-ads,
+html[data-menu-layout="grid"] #menu-reels-track .menu-reels-slide--bottom-ads {
+    grid-column: 1 / -1 !important;
+    justify-self: stretch !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: var(--ttms-reel-slide-height, calc(100dvh - var(--ttms-header-height, 5em))) !important;
+    min-height: var(--ttms-reel-slide-height, calc(100dvh - var(--ttms-header-height, 5em))) !important;
+    max-height: var(--ttms-reel-slide-height, calc(100dvh - var(--ttms-header-height, 5em))) !important;
+    margin-inline: 0 !important;
+    scroll-snap-align: start;
+    overflow: hidden;
+}
+
+html[data-menu-layout="list"] #menu-reels-track .ads-reels-slide .ad-portrait,
+html[data-menu-layout="grid"] #menu-reels-track .ads-reels-slide .ad-portrait,
+html[data-menu-layout="list"] #menu-reels-track .ads-reels-slide video.ad-video,
+html[data-menu-layout="grid"] #menu-reels-track .ads-reels-slide video.ad-video {
+    width: auto !important;
+    max-width: min(100%, 420px) !important;
+    height: auto !important;
+    max-height: calc(100% - 5.5rem) !important;
+    object-fit: contain !important;
 }
 
 html[data-menu-layout="grid"] #menu-reels-track .menu-item-card.menu-reels-slide > .menu-item-rating-bar,
