@@ -20,13 +20,11 @@
     --add-photo-accent-deep: var(--button-color2);
     --add-photo-surface: var(--button-color1);
     --add-photo-ink: var(--button-text-color1);
-    color: var(--button-text-color1);
-    border: 2px solid color-mix(in srgb, var(--button-text-color1) 22%, transparent);
+    color: var(--main-text-color, var(--button-text-color1));
+    border: 1px solid color-mix(in srgb, var(--scheme-white) 12%, transparent);
     border-radius: var(--menu-card-radius);
-    background: linear-gradient(165deg, var(--button-color1), var(--button-color2));
-    box-shadow:
-        0 3px 14px color-mix(in srgb, var(--scheme-black) 22%, transparent),
-        inset 0 1px 0 color-mix(in srgb, var(--scheme-white) 10%, transparent);
+    background: color-mix(in srgb, var(--scheme-white) 6%, var(--main-bg, var(--hero-bg-color-1)));
+    box-shadow: none;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
 }
@@ -48,11 +46,8 @@
 }
 
 .menu-item-card:hover {
-    transform: translateY(-3px);
-    border-color: var(--menu-card-accent-border);
-    box-shadow:
-        0 10px 26px color-mix(in srgb, var(--scheme-black) 32%, transparent),
-        0 0 0 1px color-mix(in srgb, var(--scheme-white) 8%, transparent) inset;
+    border-color: color-mix(in srgb, var(--scheme-white) 22%, transparent);
+    box-shadow: none;
 }
 
 .menu-item-card:hover::after {
@@ -62,16 +57,14 @@
 }
 
 .menu-item-card:active {
-    transform: translateY(-1px) scale(0.995);
+    border-color: color-mix(in srgb, var(--scheme-white) 28%, transparent);
 }
 
 .menu-item-card.expanded {
-    border-color: var(--menu-card-accent-border);
-    border-width: 2px;
-    box-shadow:
-        0 12px 32px color-mix(in srgb, var(--scheme-black) 35%, transparent),
-        0 0 0 1px color-mix(in srgb, var(--button-text-color2) 35%, transparent);
-    background: linear-gradient(155deg, var(--button-color2) 0%, var(--button-color1) 100%);
+    border-color: color-mix(in srgb, var(--accent-color) 45%, transparent);
+    border-width: 1px;
+    box-shadow: none;
+    background: color-mix(in srgb, var(--scheme-white) 8%, var(--main-bg, var(--hero-bg-color-1)));
     padding: 1em;
 }
 
@@ -251,15 +244,15 @@
     flex-direction: row;
     align-items: flex-end;
     gap: 0.12em;
-    padding: 0.35em 0.65em;
-    border-radius: 12px;
-    background: var(--accent-color);
-    color: var(--accent-text-color);
-    font-size: 1.15rem;
-    font-weight: 800;
+    padding: 0.2em 0.55em;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent-color) 16%, transparent);
+    color: var(--main-text-color, #fff);
+    font-size: 1rem;
+    font-weight: 600;
     line-height: 1.1;
-    box-shadow: 0 2px 8px color-mix(in srgb, var(--scheme-black) 20%, transparent);
-    border: 1px solid color-mix(in srgb, var(--accent-text-color) 28%, transparent);
+    box-shadow: none;
+    border: 1px solid color-mix(in srgb, var(--accent-color) 35%, transparent);
     justify-content: center;
 }
 

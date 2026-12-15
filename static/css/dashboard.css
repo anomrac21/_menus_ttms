@@ -11068,6 +11068,87 @@ body.menu-item-edit-modal-open {
   margin: 0.9rem 0 1rem;
 }
 
+.dashboard-analytics-range-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin: 0.9rem 0 1rem;
+}
+
+.dashboard-analytics-range-bar .dashboard-analytics-period-tabs {
+  margin: 0;
+  flex: 1 1 16rem;
+}
+
+.dashboard-analytics-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.55rem;
+}
+
+.dashboard-analytics-range-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  color: color-mix(in srgb, var(--dash-ink) 72%, transparent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.dashboard-analytics-range-field input {
+  color-scheme: dark;
+  min-height: 2.15rem;
+  padding: 0.28rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--dash-ink) 16%, transparent);
+  background: color-mix(in srgb, var(--dash-ink) 6%, transparent);
+  color: var(--dash-ink);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.dashboard-analytics-range-apply,
+.dashboard-analytics-export {
+  flex: 0 0 auto;
+  min-width: 5.5rem;
+  min-height: 2.15rem;
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--dash-ink) 16%, transparent);
+  background: color-mix(in srgb, var(--dash-ink) 8%, transparent);
+  color: var(--dash-ink);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dashboard-analytics-range-apply:hover,
+.dashboard-analytics-export:hover {
+  background: color-mix(in srgb, var(--dash-ink) 14%, transparent);
+}
+
+.dashboard-analytics-export {
+  margin-left: auto;
+}
+
+.dashboard-analytics-range-error {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--dash-warning, #d4a017);
+  font-size: 0.8rem;
+}
+
+@media (max-width: 720px) {
+  .dashboard-analytics-export {
+    margin-left: 0;
+  }
+}
+
 @media (max-width: 520px) {
   .dashboard-analytics-period-tabs {
     flex-wrap: nowrap;
@@ -18663,6 +18744,10 @@ html.dashboard-edit-embed-panel .dashboard-edit-form-loading.is-visible {
   );
   border: 1px solid color-mix(in srgb, var(--dash-warning, #d4a017) 42%, transparent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--dash-warning, #d4a017) 10%, transparent);
+}
+
+.insights-shell--premium .dashboard-analytics-range-bar .dashboard-analytics-period-tabs {
+  margin-top: 0;
 }
 
 .insights-shell--premium .dashboard-analytics-period-tabs {

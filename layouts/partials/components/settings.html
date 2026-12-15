@@ -7,6 +7,23 @@
 			</button>
 		</div>
 		<div class="footer-settings-popover__body">
+			<div class="footer-settings-layout" role="group" aria-label="Menu layout">
+				<span class="footer-settings-layout__label">Layout</span>
+				<div class="footer-settings-layout__toggle">
+					<button type="button" class="footer-settings-layout__choice footer-settings-layout__choice--mobile" data-menu-layout-choice="mobile" aria-pressed="false" onclick="window.setMenuLayout('mobile')">
+						<i class="fa fa-mobile" aria-hidden="true"></i>
+						<span>Mobile</span>
+					</button>
+					<button type="button" class="footer-settings-layout__choice" data-menu-layout-choice="list" aria-pressed="false" onclick="window.setMenuLayout('list')">
+						<i class="fa fa-list" aria-hidden="true"></i>
+						<span>List</span>
+					</button>
+					<button type="button" class="footer-settings-layout__choice" data-menu-layout-choice="grid" aria-pressed="true" onclick="window.setMenuLayout('grid')">
+						<i class="fa fa-th-large" aria-hidden="true"></i>
+						<span>Grid</span>
+					</button>
+				</div>
+			</div>
 			<a id="settingsAccountLink" href="https://www.ttmenus.com/account/" class="btn settings-btn footer-settings-popover__btn" data-aos="zoom-in" data-auth="required" style="display: none" target="_blank" rel="noopener noreferrer">
 				<span class="footer-settings-popover__btn-icon" aria-hidden="true"><i class="fa fa-user"></i></span>
 				<span class="footer-settings-popover__btn-label">My account</span>

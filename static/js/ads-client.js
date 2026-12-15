@@ -532,38 +532,87 @@
       : this.getReelsPreviewScrollProgress();
 
     this.updateReelsPreviewScrollProgressBar();
-
-    if (this.isHomeSmoothNavMode()) {
-      this._lastReelsPreviewScrollProgress = progress;
-      return;
-    }
-
-    if (this.isHomeSmoothNavMode() && this._reelsAutoOpenSuppressed) {
-      if (progress < 50) {
-        this._reelsAutoOpenSuppressed = false;
-      }
-      return;
-    }
-
-    if (progress < 75) {
-      if (!this.isHomeSmoothNavMode() || !this._reelsAutoOpenSuppressed) {
-        this._reelsFullscreenOpenTriggered = false;
-      }
-      this._lastReelsPreviewScrollProgress = progress;
-      return;
-    }
-
-    const crossedFullscreen =
-      this._lastReelsPreviewScrollProgress < 98 && progress >= 98;
     this._lastReelsPreviewScrollProgress = progress;
+  },
 
-    if (!crossedFullscreen && progress < 98) return;
-    if (this._reelsFullscreenOpenTriggered) return;
+  cancelAdCountdown() {
+    this._adCountdownToken = (this._adCountdownToken || 0) + 1;
+    if (this._adCountdownTimer) {
+      clearInterval(this._adCountdownTimer);
+      this._adCountdownTimer = null;
+    }
+    this._adCountdownValue = null;
+    if (this._adCountdownEl) this._adCountdownEl.hidden = true;
+  },
+
+  ensureAdCountdownEl() {
+    if (this._adCountdownEl && document.body.contains(this._adCountdownEl)) return this._adCountdownEl;
+    const el = document.createElement('div');
+    el.className = 'ttms-ad-countdown';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    el.hidden = true;
+    document.body.appendChild(el);
+    this._adCountdownEl = el;
+    return el;
+  },
+
+  /**
+   * One countdown per page view, after the loader is gone. Then the ad opens.
+   */
+  loaderIsShowing() {
+    const loader = document.getElementById('loader');
+    if (!loader) return false;
+    if (loader.classList.contains('loader-force-hidden')) return false;
+    const classes = loader.classList;
+    for (let i = 0; i < classes.length; i++) {
+      if (classes[i].indexOf('loader-hide') === 0) return false;
+    }
+    return window.getComputedStyle(loader).display !== 'none';
+  },
+
+  schedulePageAdCountdown() {
+    if (this._pageAdCountdownDone || this._adCountdownTimer) return;
     if (!this._reelsCatalog || !this._reelsCatalog.length) return;
+    if (this.loaderIsShowing()) return;
+    this._pageAdCountdownDone = true;
+    this._reelsFullscreenOpenTriggered = false;
+    this.startAdCountdown(() => {
+      if (document.body.classList.contains('ads-reels-open')) return;
+      this.openReelsViewer(0, { fromScrollAutoOpen: true });
+      this._reelsFullscreenOpenTriggered = true;
+    });
+  },
 
-    const idx = this.getCurrentReelsPreviewCatalogIndex();
-    this.openReelsViewer(idx, { userActivatedSound: true, fromScrollAutoOpen: true });
-    this._reelsFullscreenOpenTriggered = true;
+  startAdCountdown(onDone) {
+    if (this._adCountdownTimer || this._reelsFullscreenOpenTriggered) return;
+    const overlay = document.getElementById('ads-reels-overlay');
+    if (overlay && !overlay.hasAttribute('hidden')) return;
+    const el = this.ensureAdCountdownEl();
+    let n = 5;
+    const paint = () => {
+      this._adCountdownValue = n;
+      el.hidden = false;
+      el.textContent = 'Ad in ' + n;
+    };
+    paint();
+    const token = this._adCountdownToken || 0;
+    this._adCountdownTimer = setInterval(() => {
+      n -= 1;
+      if (n > 0) {
+        paint();
+        return;
+      }
+      paint();
+      clearInterval(this._adCountdownTimer);
+      this._adCountdownTimer = null;
+      setTimeout(() => {
+        if ((this._adCountdownToken || 0) !== token) return;
+        if (this._adCountdownEl) this._adCountdownEl.hidden = true;
+        this._adCountdownValue = null;
+        if (typeof onDone === 'function') onDone();
+      }, 800);
+    }, 1000);
   },
 
   getCurrentReelsPreviewCatalogIndex() {
@@ -595,6 +644,7 @@
     this._reelsFullscreenOpenTriggered = false;
     this._reelsAutoOpenSuppressed = false;
     this._lastReelsPreviewScrollProgress = 0;
+    this.cancelAdCountdown();
   },
 
   /**
@@ -1872,6 +1922,7 @@
   },
 
   openReelsViewer(startIndex, options = {}) {
+    this.cancelAdCountdown();
     const userActivatedSound = !!options.userActivatedSound;
     const catalog = this._reelsCatalog;
     const config = this._reelsConfig;
@@ -2160,6 +2211,7 @@
         window.initMenuReels();
       }
       this.setupReelsFullscreenAutoOpen();
+      this.schedulePageAdCountdown();
     } catch (error) {
       console.error('Error displaying reels ads:', error);
     }
@@ -2816,6 +2868,8 @@
     }
     if (document.getElementById('menu-reels-viewport')) return;
     AdsClient._deferredAdsBound = false;
+    AdsClient._pageAdCountdownDone = false;
+    AdsClient.cancelAdCountdown();
     if (typeof window.AdsClient !== 'undefined' && typeof window.AdsClient.loadAds === 'function') {
       window.AdsClient.loadAds();
     } else {
@@ -2842,6 +2896,12 @@
   } else {
     registerBarbaAdsClient();
   }
+
+  window.addEventListener('ttms:loader-hidden', function () {
+    if (typeof AdsClient.schedulePageAdCountdown === 'function') {
+      AdsClient.schedulePageAdCountdown();
+    }
+  });
 
   window.addEventListener('ttms:nav-mode-change', function () {
     if (typeof AdsClient.setupReelsFullscreenAutoOpen === 'function') {

@@ -55,6 +55,9 @@
     if (document.querySelector('.location-picker') && typeof window.initLocationPicker === 'function') {
       window.initLocationPicker();
     }
+    if (typeof window.initReelCollapse === 'function') {
+      window.initReelCollapse();
+    }
     if (document.querySelector('[data-menu-taxonomy-tabs]') && typeof window.initMenuTaxonomyTabs === 'function') {
       if (typeof window.resetMenuTaxonomyTabs === 'function') {
         window.resetMenuTaxonomyTabs(document.querySelector('[data-menu-taxonomy-tabs]'));
@@ -95,6 +98,9 @@
     }
     if (document.querySelector('.location-picker') && typeof window.initLocationPicker === 'function') {
       window.initLocationPicker();
+    }
+    if (typeof window.initReelCollapse === 'function') {
+      window.initReelCollapse();
     }
     if (typeof window.consumeOpenLocationPickerIntent === 'function') {
       setTimeout(window.consumeOpenLocationPickerIntent, 180);

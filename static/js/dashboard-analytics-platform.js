@@ -760,6 +760,7 @@
     if (!shell()) return;
     data = data || {};
     shell()._insightsData = data;
+    shell()._insightsReady = true;
     var ordering = flag('data-ordering');
     var loyverse = flag('data-loyverse');
     var returning = Number(data.returningVisits) || 0;
@@ -1903,6 +1904,10 @@
     data = data || {};
     orders = orders || null;
     var days = data.periodDays || 30;
+    var periodTitle =
+      data.rangeStart && data.rangeEnd
+        ? formatISODateLabel(data.rangeStart) + ' – ' + formatISODateLabel(data.rangeEnd)
+        : 'Last ' + (days === 1 ? '1 day' : String(days) + ' days');
     var funnel = data.observedFunnel || {};
     var dishes = topNamedLines(data.dishes, 5);
     var sources = (data.sources || []).slice(0, 4).map(function (row) {
@@ -1929,10 +1934,10 @@
       '<div class="insights-report">' +
       '<header class="insights-report-hero">' +
       '<p class="insights-report-kicker">Period report</p>' +
-      '<h3 class="insights-report-title">Last ' +
-      escapeHtml(days === 1 ? '1 day' : String(days) + ' days') +
+      '<h3 class="insights-report-title">' +
+      escapeHtml(periodTitle) +
       '</h3>' +
-      '<p class="dashboard-analytics-subtitle">A full snapshot of visitors, menu interest, unconfirmed ordering, and completed sales for this window. Switch 1 / 7 / 30 / 90 above to refresh it.</p>' +
+      '<p class="dashboard-analytics-subtitle">Visitors, menu interest, unconfirmed ordering, and completed sales for this window. Export CSV downloads these figures.</p>' +
       '</header>';
 
     html += reportSection('Headline metrics', metricCards(headlineBits));
@@ -2174,7 +2179,7 @@
     ).trim();
   }
 
-  function loadOrders(days) {
+  function loadOrders(period) {
     if (!flag('data-ordering')) return Promise.resolve();
     var cfg = global.ORDER_CONFIG || {};
     var base = String(cfg.apiUrl || '').replace(/\/$/, '');
@@ -2186,12 +2191,14 @@
     if (!/\/api\/v1$/i.test(base)) {
       base = base.replace(/\/$/, '') + '/api/v1';
     }
-    var period = days || 30;
+    var query = 'days=' + encodeURIComponent(String(typeof period === 'number' ? period || 30 : (period && period.days) || 30));
+    if (global.DashboardAnalyticsSnapshot && typeof DashboardAnalyticsSnapshot.periodQuery === 'function') {
+      query = DashboardAnalyticsSnapshot.periodQuery(period || 30);
+    } else if (period && period.from && period.to) {
+      query = 'from=' + encodeURIComponent(period.from) + '&to=' + encodeURIComponent(period.to);
+    }
     var cid = orderClientId();
-    var url =
-      base +
-      '/client/orders/stats?days=' +
-      encodeURIComponent(String(period));
+    var url = base + '/client/orders/stats?' + query;
     if (cid) url += '&client_id=' + encodeURIComponent(cid);
 
     function orderHeaders() {
@@ -2254,6 +2261,16 @@
           return;
         }
         applyOrderStats(result.data || {});
+        var got = result.data || {};
+        if (period && period.from && period.to && (got.rangeStart !== period.from || got.rangeEnd !== period.to)) {
+          var host = document.getElementById('insightsOrders');
+          if (host) {
+            host.insertAdjacentHTML(
+              'afterbegin',
+              '<p class="dashboard-analytics-subtitle">Order totals are still a preset window. Update the order service to match this date range.</p>'
+            );
+          }
+        }
       })
       .catch(function () {
         setText('insightsOrders', '<p class="dashboard-analytics-subtitle">TTMenus orders could not be loaded. Menu order clicks stay under customer actions and are not sales.</p>');
@@ -2430,6 +2447,235 @@
     });
   }
 
+  function formatISODateLabel(iso) {
+    var parts = String(iso || '').split('-');
+    if (parts.length !== 3) return String(iso || '');
+    var date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    if (isNaN(date.getTime())) return String(iso || '');
+    try {
+      return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    } catch (e) {
+      return String(iso || '');
+    }
+  }
+
+  function csvCell(value) {
+    var text = value == null ? '' : String(value);
+    if (/[",\r\n]/.test(text)) return '"' + text.replace(/"/g, '""') + '"';
+    return text;
+  }
+
+  function isRankingNoise(name) {
+    var label = cleanEventLabel(name).toLowerCase();
+    if (!label) return true;
+    if (label === 'unknown ad') return true;
+    if (/^menu reels \d+%$/.test(label)) return true;
+    return false;
+  }
+
+  function downloadCsv(filename, text) {
+    var blob = new Blob(['\uFEFF' + text], { type: 'text/csv;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    global.setTimeout(function () {
+      URL.revokeObjectURL(url);
+    }, 1000);
+  }
+
+  function buildInsightsCsv(data, orders, catalog) {
+    var lines = [];
+    function add(cells) {
+      lines.push(cells.map(csvCell).join(','));
+    }
+    function section(title) {
+      lines.push('');
+      add([title]);
+    }
+    function asRows(rows) {
+      return Array.isArray(rows) ? rows : [];
+    }
+    function nameRows(rows, nameLabel, countLabel) {
+      rows = asRows(rows);
+      add([nameLabel, countLabel]);
+      if (!rows.length) {
+        add(['None recorded', '']);
+        return;
+      }
+      rows.forEach(function (row) {
+        add([row.name, row.count]);
+      });
+    }
+
+    data = data || {};
+    orders = orders || null;
+    catalog = Array.isArray(catalog) ? catalog : [];
+    var prev = data.previous || {};
+    var change = data.changePct || {};
+    add(['TTMenus Insights']);
+    add(['From', data.rangeStart || '']);
+    add(['To', data.rangeEnd || '']);
+    add(['Days', data.periodDays || '']);
+    add(['Range type', data.customRange ? 'Custom' : 'Preset']);
+
+    section('Headline');
+    add(['Metric', 'Value', 'Previous', 'Change %']);
+    function metric(label, value, previous, pct) {
+      add([label, value == null ? '' : value, previous == null ? '' : previous, pct == null ? '' : pct]);
+    }
+    metric('Visits', data.visits, prev.visits, change.visits);
+    metric('Unique visitors', data.uniqueVisitors, prev.uniqueVisitors, change.uniqueVisitors);
+    metric('New visits', data.newVisits, prev.newVisits, '');
+    metric('Returning visits', data.returningVisits, prev.returningVisits, '');
+    metric('Menu views', data.pageViews, prev.pageViews, change.pageViews);
+    metric('Menu item views', data.menuItemViews, prev.menuItemViews, change.menuItemViews);
+    metric('Searches', typeof data.searches === 'number' ? data.searches : searchCount(data), prev.searches, change.searches);
+    metric('Cart adds', data.addToCart, prev.addToCart, change.addToCart);
+    metric('Order clicks', data.orderSubmissions, prev.orderSubmissions, change.orderSubmissions);
+    metric('WhatsApp clicks', data.whatsappClicks, prev.whatsappClicks, change.whatsappClicks);
+    metric('Phone clicks', data.phoneClicks, prev.phoneClicks, change.phoneClicks);
+    metric('Direction clicks', data.directionClicks, prev.directionClicks, change.directionClicks);
+    metric('Customer actions', actions(data), actions(prev), '');
+    metric('Engagement score', score(data), score(prev), '');
+    add(['Engagement score note', 'Points are added when a signal is present. The score does not grow with volume.']);
+
+    section('Daily activity');
+    add(['Date', 'Page views', 'Visits', 'Unique visitors', 'Menu item views', 'Cart adds', 'Order clicks', 'Searches']);
+    (data.rows || []).forEach(function (row) {
+      add([
+        row.date,
+        row.pageViews,
+        row.visits,
+        row.uniqueVisitors,
+        row.menuItemViews,
+        row.addToCart,
+        row.orderSubmissions,
+        row.searches
+      ]);
+    });
+    if (!(data.rows || []).length) add(['None recorded']);
+
+    section('Traffic channels');
+    nameRows(data.trafficChannels || data.channels, 'Channel', 'Visits');
+    section('Traffic sources');
+    nameRows(data.sources, 'Source', 'Visits');
+    section('Campaigns');
+    nameRows(data.campaigns, 'Campaign', 'Visits');
+    section('Devices');
+    nameRows(data.devices, 'Device', 'Visits');
+    section('Country');
+    nameRows(focusCountries(data.countries), 'Country', 'Visits');
+    section('Trinidad and Tobago regions');
+    nameRows(data.regions, 'Region', 'Visits');
+    section('Contact actions');
+    add(['Action', 'Clicks']);
+    add(['Phone', data.phoneClicks || 0]);
+    add(['WhatsApp', data.whatsappClicks || 0]);
+    add(['Directions', data.directionClicks || 0]);
+
+    section('Menu items');
+    add(['Menu item', 'Views']);
+    var dishes = (cleanNamedRows(data.dishes) || []).filter(function (row) {
+      return !isRankingNoise(row.name);
+    });
+    if (!dishes.length) add(['None recorded', '']);
+    dishes.forEach(function (row) {
+      add([row.name, row.count]);
+    });
+
+    section('Search terms');
+    add(['Search term', 'Searches']);
+    var terms = (cleanNamedRows(searchTerms(data)) || []).filter(function (row) {
+      return !isRankingNoise(row.name);
+    });
+    if (!terms.length) add(['None recorded', '']);
+    terms.forEach(function (row) {
+      add([row.name, row.count]);
+    });
+
+    section('Promotions and ads');
+    add(['Name', 'Impressions', 'Clicks', 'Click rate']);
+    var promoStats = cleanPromotionRows(Array.isArray(data.promotions) ? data.promotions : []);
+    var listed = {};
+    if (!promoStats.length && !catalog.length) add(['None recorded', '', '', '']);
+    promoStats.forEach(function (row) {
+      listed[normalizePromoKey(row.name)] = true;
+      add([row.name, row.impressions, row.clicks, row.impressions ? row.clickRate + '%' : '']);
+    });
+    catalog.forEach(function (promo) {
+      var key = normalizePromoKey(promo && promo.title);
+      if (!key || listed[key]) return;
+      var stats = matchPromoStats(promo.title, promoStats);
+      if (stats.impressions || stats.clicks) return;
+      listed[key] = true;
+      add([promo.title, 0, 0, '']);
+    });
+    add(['Promotion impressions', data.promotionImpressions || 0]);
+    add(['Promotion clicks', data.promotionClicks || 0]);
+
+    section('Hours');
+    add(['Hour', 'Visits']);
+    var hours = (data.hours || []).slice().sort(function (a, b) {
+      return hourSortKey(a.name) - hourSortKey(b.name);
+    });
+    if (!hours.length) add(['None recorded', '']);
+    hours.forEach(function (row) {
+      add([formatHourAmPm(row.name), row.count]);
+    });
+
+    section('Locations chosen');
+    nameRows(data.locations, 'Location', 'Selections');
+
+    var funnel = data.observedFunnel || {};
+    section('Ordering funnel');
+    add(['Step', 'Count', 'Share of previous']);
+    if (funnel.steps && funnel.steps.length) {
+      funnel.steps.forEach(function (step) {
+        add([step.name, step.count, step.fromPreviousPct == null ? '' : step.fromPreviousPct + '%']);
+      });
+    } else {
+      add(['None recorded', '', '']);
+    }
+    add(['Cart abandonment', funnel.cartAbandons == null ? '' : funnel.cartAbandons, funnel.cartAbandonmentRate == null ? '' : funnel.cartAbandonmentRate + '%']);
+    add(['Funnel note', 'Order clicks are menu events, not confirmed sales.']);
+
+    if (orders) {
+      section('TTMenus orders');
+      add(['Metric', 'Value']);
+      add(['Unconfirmed orders', orders.openCount || 0]);
+      add(['Unconfirmed value', orders.openValue || 0]);
+      add(['Completed orders', orders.completedCount || 0]);
+      add(['Completed value', orders.completedValue || 0]);
+      add(['Cancelled orders', orders.cancelledCount || 0]);
+      add(['Cancellation rate', orders.cancellationRate == null ? '' : orders.cancellationRate + '%']);
+      add(['Ordering customers', orders.customerCount || 0]);
+      add(['Repeat customers', orders.repeatCustomers || 0]);
+      add(['Currency', orders.currency || 'TTD']);
+      section('Order status');
+      nameRows(orders.byStatus || [], 'Status', 'Orders');
+      section('Popular ordered items');
+      nameRows(orders.popularItems || [], 'Item', 'Orders');
+    }
+
+    add([]);
+    add(['Order clicks and cart abandonment are observed menu events. Open tickets are unconfirmed sales. Ready and paid tickets are completed sales.']);
+    return lines.join('\r\n');
+  }
+
+  function exportCsv() {
+    var root = shell();
+    var data = root && root._insightsData;
+    if (!root || !root._insightsReady || !data) return false;
+    var start = data.rangeStart || 'period';
+    var end = data.rangeEnd || String(data.periodDays || 'range');
+    downloadCsv('ttmenus-insights-' + start + '_' + end + '.csv', buildInsightsCsv(data, root._orderStats || null, root._promoCatalog || []));
+    return true;
+  }
+
   function mount() {
     var nav = document.getElementById('insightsNav');
     if (!shell() || !nav || nav.getAttribute('data-built') === '1') return;
@@ -2446,6 +2692,7 @@
   global.InsightsPlatform = {
     render: render,
     loadOrders: loadOrders,
+    exportCsv: exportCsv,
     mount: mount
   };
 })(typeof window !== 'undefined' ? window : this);

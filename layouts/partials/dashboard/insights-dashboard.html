@@ -9,11 +9,24 @@
       <p class="dashboard-analytics-subtitle" id="analytics-last-month-heading">Last 30 days</p>
     </div>
   </div>
-  <div class="dashboard-orders-hub-tabs dashboard-analytics-period-tabs" id="dashboardAnalyticsPeriodTabs" role="tablist" aria-label="Analytics period">
-    <button type="button" class="dashboard-orders-hub-tab" role="tab" data-analytics-days="1" aria-selected="false">1 day</button>
-    <button type="button" class="dashboard-orders-hub-tab" role="tab" data-analytics-days="7" aria-selected="false">7 days</button>
-    <button type="button" class="dashboard-orders-hub-tab is-active" role="tab" data-analytics-days="30" aria-selected="true">30 days</button>
-    <button type="button" class="dashboard-orders-hub-tab" role="tab" data-analytics-days="90" aria-selected="false">90 days</button>
+  <div class="dashboard-analytics-range-bar">
+    <div class="dashboard-orders-hub-tabs dashboard-analytics-period-tabs" id="dashboardAnalyticsPeriodTabs" role="tablist" aria-label="Analytics period">
+      <button type="button" class="dashboard-orders-hub-tab" role="tab" data-analytics-days="1" aria-selected="false">1 day</button>
+      <button type="button" class="dashboard-orders-hub-tab" role="tab" data-analytics-days="7" aria-selected="false">7 days</button>
+      <button type="button" class="dashboard-orders-hub-tab is-active" role="tab" data-analytics-days="30" aria-selected="true">30 days</button>
+      <button type="button" class="dashboard-orders-hub-tab" role="tab" data-analytics-days="90" aria-selected="false">90 days</button>
+    </div>
+    <form class="dashboard-analytics-range" id="dashboardAnalyticsRange">
+      <label class="dashboard-analytics-range-field">From
+        <input type="date" name="from" id="dashboardAnalyticsFrom" autocomplete="off">
+      </label>
+      <label class="dashboard-analytics-range-field">To
+        <input type="date" name="to" id="dashboardAnalyticsTo" autocomplete="off">
+      </label>
+      <button type="submit" class="dashboard-analytics-range-apply">Apply</button>
+      <p class="dashboard-analytics-range-error" id="dashboardAnalyticsRangeError" hidden></p>
+    </form>
+    <button type="button" class="dashboard-analytics-export" id="dashboardAnalyticsExport">Export CSV</button>
   </div>
   <div class="insights-workspace">
   <nav class="insights-nav dashboard-side" id="insightsNav" aria-label="Insights sections">

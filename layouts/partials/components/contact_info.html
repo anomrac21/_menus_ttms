@@ -27,12 +27,19 @@
   <div class="contactinfo item location-picker location-picker--current">
     {{- if $currentLocation -}}
     <div class="location-picker__header">
-      <h2 class="location-picker__title">{{ if le $locationCount 1 }}Our location{{ else }}Your location{{ end }}</h2>
+      <button type="button" class="reel-collapse-btn location-picker__collapse" data-reel-collapse="contact" aria-expanded="false" aria-controls="locationPickerBody" aria-label="Show location details">
+        <span class="reel-collapse-btn__chevron" aria-hidden="true"></span>
+        <span class="location-picker__title">{{ if le $locationCount 1 }}Our location{{ else }}Your location{{ end }}</span>
+        {{- with $currentLocation.city -}}
+        <span class="location-picker__collapse-meta">{{ . }}</span>
+        {{- end -}}
+      </button>
       {{- if gt $locationCount 1 -}}
       <a class="location-picker__change-btn" id="locationPickerChangeBtn" href="/">Change location</a>
       {{- end -}}
     </div>
 
+    <div id="locationPickerBody" class="location-picker__body">
     <div class="location-picker__carousel location-navigation-container" id="locationPickerCarousel">
       <div class="locations-wrapper location-picker__track-wrap">
         <div class="locations location-picker__list">
@@ -62,6 +69,9 @@
         {{- end -}}
       </li>
     </ul>
+    {{- end -}}
+    {{- if $currentLocation -}}
+    </div>
     {{- end -}}
 
     {{- if not $locations -}}

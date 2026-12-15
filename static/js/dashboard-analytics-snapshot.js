@@ -94,7 +94,118 @@
     return api + '/api/v1';
   }
 
-  function insightsUrl(path, days) {
+  var analyticsPeriod = { days: 30 };
+  var analyticsChartLabel = '';
+
+  function normalizePeriod(input) {
+    if (typeof input === 'number' || typeof input === 'string') {
+      var n = parseInt(input, 10);
+      return { days: n > 0 ? n : 30 };
+    }
+    input = input || {};
+    if (input.from && input.to) return { from: String(input.from), to: String(input.to) };
+    var days = parseInt(input.days, 10);
+    return { days: days > 0 ? days : 30 };
+  }
+
+  function isCustomPeriod(period) {
+    return !!(period && period.from && period.to);
+  }
+
+  function periodQuery(input) {
+    var period = normalizePeriod(input);
+    if (isCustomPeriod(period)) {
+      return 'from=' + encodeURIComponent(period.from) + '&to=' + encodeURIComponent(period.to);
+    }
+    return 'days=' + encodeURIComponent(String(period.days || 30));
+  }
+
+  function isoDate(d) {
+    var month = d.getMonth() + 1;
+    var day = d.getDate();
+    return d.getFullYear() + '-' + (month < 10 ? '0' : '') + month + '-' + (day < 10 ? '0' : '') + day;
+  }
+
+  function parseISODate(value) {
+    var parts = String(value || '').split('-');
+    if (parts.length !== 3) return null;
+    var y = parseInt(parts[0], 10);
+    var m = parseInt(parts[1], 10);
+    var d = parseInt(parts[2], 10);
+    if (!y || !m || !d) return null;
+    var date = new Date(y, m - 1, d);
+    if (date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== d) return null;
+    return date;
+  }
+
+  function inclusiveSpan(from, to) {
+    var start = parseISODate(from);
+    var end = parseISODate(to);
+    if (!start || !end) return 0;
+    return Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
+  }
+
+  function rollingPeriodDates(days) {
+    var end = new Date();
+    var start = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+    start.setDate(start.getDate() - (Number(days) || 30));
+    return { from: isoDate(start), to: isoDate(end) };
+  }
+
+  function formatPeriodDate(iso) {
+    var date = parseISODate(iso);
+    if (!date) return String(iso || '');
+    try {
+      return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    } catch (e) {
+      return String(iso || '');
+    }
+  }
+
+  function periodHeading(period) {
+    period = normalizePeriod(period);
+    if (isCustomPeriod(period)) return formatPeriodDate(period.from) + ' – ' + formatPeriodDate(period.to);
+    return 'Last ' + periodDaysLabel(period.days);
+  }
+
+  function syncRangeInputs(period) {
+    var fromEl = document.getElementById('dashboardAnalyticsFrom');
+    var toEl = document.getElementById('dashboardAnalyticsTo');
+    if (!fromEl || !toEl) return;
+    var dates = isCustomPeriod(period) ? period : rollingPeriodDates(period.days || 30);
+    fromEl.value = dates.from;
+    toEl.value = dates.to;
+    var today = isoDate(new Date());
+    fromEl.max = today;
+    toEl.max = today;
+  }
+
+  function showRangeError(message) {
+    var el = document.getElementById('dashboardAnalyticsRangeError');
+    if (!el) return;
+    if (!message) {
+      el.hidden = true;
+      el.textContent = '';
+      return;
+    }
+    el.hidden = false;
+    el.textContent = message;
+  }
+
+  function validateCustomRange(from, to) {
+    var start = parseISODate(from);
+    var end = parseISODate(to);
+    if (!start || !end) return 'Choose a from date and a to date.';
+    if (start > end) return 'From must be on or before To.';
+    var span = inclusiveSpan(from, to);
+    if (span < 1 || span > 90) return 'Choose a range of 1 to 90 days.';
+    var today = new Date();
+    today = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    if (end > today) return 'To cannot be after today.';
+    return '';
+  }
+
+  function insightsUrl(path, period) {
     var base = analyticsApiBase();
     if (!base || !clientId()) return '';
     return (
@@ -102,8 +213,8 @@
       '/clients/' +
       encodeURIComponent(clientId()) +
       path +
-      '?days=' +
-      encodeURIComponent(String(days || 30))
+      '?' +
+      periodQuery(period)
     );
   }
 
@@ -144,33 +255,39 @@
     return fetchWithAuth(url);
   }
 
-  function fetchSummary(days) {
-    days = days || 30;
-    var primary = insightsUrl('/summary', days);
-    if (!primary) return fetchCmsSummary(days);
+  function fetchSummary(period) {
+    period = normalizePeriod(period);
+    var primary = insightsUrl('/summary', period);
+    if (!primary) {
+      if (isCustomPeriod(period)) {
+        return Promise.resolve({ ok: false, status: 400, data: { error: 'Custom dates need the analytics service.' } });
+      }
+      return fetchCmsSummary(period.days);
+    }
     return fetchWithAuth(primary)
       .then(function (result) {
-        if (result.ok) return result;
-        return fetchCmsSummary(days);
+        if (result.ok || isCustomPeriod(period)) return result;
+        return fetchCmsSummary(period.days);
       })
       .catch(function () {
-        return fetchCmsSummary(days);
+        if (isCustomPeriod(period)) return { ok: false, status: 0, data: { error: 'Could not load this date range.' } };
+        return fetchCmsSummary(period.days);
       });
   }
 
-  function fetchTrends(days) {
-    days = days || 30;
+  function fetchTrends(period) {
+    period = normalizePeriod(period);
     var url =
       cmsApiBase() +
       '/clients/' +
       encodeURIComponent(clientId()) +
-      '/analytics/trends?days=' +
-      encodeURIComponent(String(days));
+      '/analytics/trends?' +
+      periodQuery(period);
     return fetchWithAuth(url);
   }
 
-  function fetchOverview(days) {
-    var url = insightsUrl('/overview', days || 30);
+  function fetchOverview(period) {
+    var url = insightsUrl('/overview', normalizePeriod(period));
     if (!url) return Promise.resolve({ ok: false, status: 0, data: {} });
     return fetchWithAuth(url).catch(function () {
       return { ok: false, status: 0, data: {} };
@@ -505,7 +622,7 @@
     var DTC = global.DashboardTrendsChart;
     if (DTC && typeof DTC.bindTypeTabs === 'function') {
       DTC.bindTypeTabs(list, function () {
-        if (analyticsChartRows.length) renderAnalyticsTrendChart(analyticsChartRows, analyticsChartDays);
+        if (analyticsChartRows.length) renderAnalyticsTrendChart(analyticsChartRows, analyticsChartDays, analyticsChartLabel);
       });
       return;
     }
@@ -517,11 +634,11 @@
       var type = btn.getAttribute('data-chart-type') || btn.getAttribute('data-analytics-chart');
       if (!type) return;
       try { localStorage.setItem('ttms_dashboard_chart_type', type); } catch (e) { /* ignore */ }
-      if (analyticsChartRows.length) renderAnalyticsTrendChart(analyticsChartRows, analyticsChartDays);
+      if (analyticsChartRows.length) renderAnalyticsTrendChart(analyticsChartRows, analyticsChartDays, analyticsChartLabel);
     });
   }
 
-  function renderAnalyticsTrendChart(rows, days) {
+  function renderAnalyticsTrendChart(rows, days, label) {
     var chart = document.getElementById('dashboardAnalyticsTrendChart');
     var empty = document.getElementById('dashboardAnalyticsTrendEmpty');
     if (!chart) return;
@@ -530,6 +647,7 @@
     rows = normalizeTrendRows(rows);
     analyticsChartRows = rows;
     analyticsChartDays = days || 30;
+    analyticsChartLabel = label || analyticsChartLabel || ('Last ' + periodDaysLabel(days || 30));
     ensureAnalyticsChartWatch(chart);
 
     var chartType = getAnalyticsChartType();
@@ -538,8 +656,8 @@
     var aria =
       'Analytics ' +
       typeLabel +
-      ' chart for the last ' +
-      periodDaysLabel(days || 30) +
+      ' chart for ' +
+      analyticsChartLabel +
       ' with daily page views, visits, menu item views, add to cart, orders, and searches';
 
     if (DTC && typeof DTC.render === 'function') {
@@ -763,7 +881,7 @@
       if (!w || Math.abs(w - (chart._ttmsChartW || 0)) < 24) return;
       clearTimeout(timer);
       timer = setTimeout(function () {
-        if (analyticsChartRows.length) renderAnalyticsTrendChart(analyticsChartRows, analyticsChartDays);
+        if (analyticsChartRows.length) renderAnalyticsTrendChart(analyticsChartRows, analyticsChartDays, analyticsChartLabel);
       }, 60);
     }).observe(chart);
   }
@@ -779,16 +897,26 @@
     return days > 0 ? days : 30;
   }
 
-  function applyAnalyticsPeriod(days) {
+  function chartSpan(period) {
+    period = normalizePeriod(period);
+    if (isCustomPeriod(period)) return inclusiveSpan(period.from, period.to) || 30;
+    return period.days || 30;
+  }
+
+  function applyAnalyticsPeriod(period) {
+    period = normalizePeriod(period);
+    analyticsPeriod = period;
     var heading = document.getElementById('analytics-last-month-heading');
-    if (heading) heading.textContent = 'Last ' + periodDaysLabel(days);
+    if (heading) heading.textContent = periodHeading(period);
     var count = document.getElementById('dashboardCardAnalyticsCount');
-    if (count) count.setAttribute('aria-label', 'Visits last ' + periodDaysLabel(days));
+    if (count) count.setAttribute('aria-label', 'Visits ' + periodHeading(period));
     document.querySelectorAll('#dashboardAnalyticsPeriodTabs [data-analytics-days]').forEach(function (tab) {
-      var on = String(tab.getAttribute('data-analytics-days')) === String(days);
+      var on = !isCustomPeriod(period) && String(tab.getAttribute('data-analytics-days')) === String(period.days);
       tab.classList.toggle('is-active', on);
       tab.setAttribute('aria-selected', on ? 'true' : 'false');
     });
+    syncRangeInputs(period);
+    if (!isCustomPeriod(period)) showRangeError('');
   }
 
   function bindAnalyticsPeriodTabs() {
@@ -800,9 +928,44 @@
       if (!btn || !list.contains(btn)) return;
       var days = parseInt(btn.getAttribute('data-analytics-days'), 10);
       if (!days || btn.getAttribute('aria-selected') === 'true') return;
-      applyAnalyticsPeriod(days);
+      showRangeError('');
       loadAnalyticsPage({ days: days });
     });
+  }
+
+  function bindAnalyticsRange() {
+    var form = document.getElementById('dashboardAnalyticsRange');
+    if (!form || form.getAttribute('data-bound') === '1') return;
+    form.setAttribute('data-bound', '1');
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var fromEl = document.getElementById('dashboardAnalyticsFrom');
+      var toEl = document.getElementById('dashboardAnalyticsTo');
+      var message = validateCustomRange(fromEl && fromEl.value, toEl && toEl.value);
+      showRangeError(message);
+      if (message) return;
+      loadAnalyticsPage({ from: fromEl.value, to: toEl.value });
+    });
+  }
+
+  function bindAnalyticsExport() {
+    var btn = document.getElementById('dashboardAnalyticsExport');
+    if (!btn || btn.getAttribute('data-bound') === '1') return;
+    btn.setAttribute('data-bound', '1');
+    btn.addEventListener('click', function () {
+      var exported = global.InsightsPlatform && typeof InsightsPlatform.exportCsv === 'function' && InsightsPlatform.exportCsv();
+      if (exported) return;
+      var noteEl = document.getElementById('dashboardAnalyticsNote');
+      setAnalyticsNoteState(noteEl, 'warn', 'Load a date range before exporting.');
+    });
+  }
+
+  function resolveLoadPeriod(options) {
+    options = options || {};
+    if (options.from || options.to) return normalizePeriod(options);
+    if (options.days) return { days: parseInt(options.days, 10) || 30 };
+    if (analyticsPeriod.from || analyticsPeriod.days) return normalizePeriod(analyticsPeriod);
+    return { days: selectedAnalyticsDays() };
   }
 
   function renderDelta(id, pct, current) {
@@ -893,7 +1056,7 @@
     });
   }
 
-  function fillSummaryMetrics(d, days, setMetric, noteEl) {
+  function fillSummaryMetrics(d, period, setMetric, noteEl) {
     setMetric('metricPageViews', d.pageViews, 'Page views');
     setMetric('metricVisits', d.visits, 'Visits');
     setMetric('dashboardCardAnalyticsPageViews', d.pageViews, 'Page views');
@@ -903,48 +1066,52 @@
     setMetric('metricAddToCart', d.addToCart, 'Add to cart');
     setMetric('metricOrderSubmissions', d.orderSubmissions, 'Orders submitted');
     setMetric('metricSearches', typeof d.searches === 'number' ? d.searches : null, 'Searches');
-    setAnalyticsNoteState(noteEl, 'ok', 'Showing analytics for the last ' + periodDaysLabel(days) + '. Order submissions are menu clicks, not confirmed sales.');
+    setAnalyticsNoteState(noteEl, 'ok', 'Showing analytics for ' + periodHeading(period) + '. Order submissions are menu clicks, not confirmed sales.');
   }
 
-  function applyAnalyticsOverview(data, days, setMetric, noteEl) {
-    fillSummaryMetrics(data, days, setMetric, noteEl);
-    renderAnalyticsTrendChart(data.rows || [], days);
+  function applyAnalyticsOverview(data, period, setMetric, noteEl) {
+    period = normalizePeriod(period);
+    fillSummaryMetrics(data, period, setMetric, noteEl);
+    renderAnalyticsTrendChart(data.rows || [], chartSpan(period), periodHeading(period));
     if (data.changePct) renderDeltas(data.changePct, data);
     else clearInsights();
     renderInsights(data);
     if (global.InsightsPlatform) {
       InsightsPlatform.render(data);
-      InsightsPlatform.loadOrders(days);
+      InsightsPlatform.loadOrders(period);
     }
   }
 
-  function applyLegacyAnalytics(summaryResult, trendsResult, days, setMetric, noteEl) {
+  function applyLegacyAnalytics(summaryResult, trendsResult, period, setMetric, noteEl) {
+    period = normalizePeriod(period);
     clearInsights();
     if (!summaryResult.ok) {
       stopAnalyticsLoadingCounts();
       setAnalyticsNoteState(noteEl, 'warn', errorMessage(summaryResult.status, summaryResult.data));
     } else {
-      fillSummaryMetrics(summaryResult.data || {}, days, setMetric, noteEl);
+      fillSummaryMetrics(summaryResult.data || {}, period, setMetric, noteEl);
     }
     if (trendsResult.ok) {
-      renderAnalyticsTrendChart((trendsResult.data && trendsResult.data.rows) || [], days);
+      renderAnalyticsTrendChart((trendsResult.data && trendsResult.data.rows) || [], chartSpan(period), periodHeading(period));
     } else {
-      renderAnalyticsTrendChart([], days);
+      renderAnalyticsTrendChart([], chartSpan(period), periodHeading(period));
     }
     if (global.InsightsPlatform && document.getElementById('insightsShell')) {
       var data = summaryResult.ok ? Object.assign({}, summaryResult.data || {}) : {};
       data.rows = (trendsResult.ok && trendsResult.data && trendsResult.data.rows) || data.rows || [];
       InsightsPlatform.render(data);
-      if (summaryResult.ok) InsightsPlatform.loadOrders(days);
+      if (summaryResult.ok) InsightsPlatform.loadOrders(period);
     }
   }
 
   function loadAnalyticsPage(options) {
     options = options || {};
     bindAnalyticsPeriodTabs();
+    bindAnalyticsRange();
+    bindAnalyticsExport();
     bindAnalyticsChartTypeTabs();
-    var days = options.days || selectedAnalyticsDays();
-    applyAnalyticsPeriod(days);
+    var period = resolveLoadPeriod(options);
+    applyAnalyticsPeriod(period);
     var requestId = ++analyticsRequest;
     var noteEl = document.getElementById('dashboardAnalyticsNote');
 
@@ -988,23 +1155,38 @@
     setAnalyticsTrendsLoading(true);
     ANALYTICS_METRIC_IDS.forEach(startAnalyticsLoadingCount);
 
-    return fetchOverview(days)
+    return fetchOverview(period)
       .then(function (overview) {
         if (requestId !== analyticsRequest) return;
         if (overview && overview.ok) {
-          applyAnalyticsOverview(overview.data || {}, days, setMetric, noteEl);
+          var overviewData = overview.data || {};
+          applyAnalyticsOverview(overviewData, period, setMetric, noteEl);
+          if (isCustomPeriod(period) && (overviewData.rangeStart !== period.from || overviewData.rangeEnd !== period.to)) {
+            var shown = overviewData.rangeStart && overviewData.rangeEnd
+              ? formatPeriodDate(overviewData.rangeStart) + ' – ' + formatPeriodDate(overviewData.rangeEnd)
+              : 'Last ' + periodDaysLabel(overviewData.periodDays || 30);
+            var heading = document.getElementById('analytics-last-month-heading');
+            if (heading) heading.textContent = shown;
+            setAnalyticsNoteState(noteEl, 'warn', 'Custom dates are not available on this analytics service yet. Showing ' + shown + '.');
+          }
           return;
         }
-        return Promise.all([fetchSummary(days), fetchTrends(days)]).then(function (results) {
+        if (isCustomPeriod(period)) {
+          stopAnalyticsLoadingCounts();
+          setAnalyticsNoteState(noteEl, 'warn', errorMessage(overview && overview.status, overview && overview.data));
+          renderAnalyticsTrendChart([], chartSpan(period), periodHeading(period));
+          return;
+        }
+        return Promise.all([fetchSummary(period), fetchTrends(period)]).then(function (results) {
           if (requestId !== analyticsRequest) return;
-          applyLegacyAnalytics(results[0], results[1], days, setMetric, noteEl);
+          applyLegacyAnalytics(results[0], results[1], period, setMetric, noteEl);
         });
       })
       .catch(function () {
         if (requestId !== analyticsRequest) return;
         stopAnalyticsLoadingCounts();
         setAnalyticsNoteState(noteEl, 'warn', 'Could not load analytics. Try again later.');
-        renderAnalyticsTrendChart([], days);
+        renderAnalyticsTrendChart([], chartSpan(period), periodHeading(period));
       })
       .finally(function () {
         if (requestId !== analyticsRequest) return;
@@ -1088,6 +1270,7 @@
     fetchWithAuth: fetchWithAuth,
     loadDashboardCard: loadDashboardCard,
     loadAdsCard: loadAdsCard,
+    periodQuery: periodQuery,
     loadAnalyticsPage: loadAnalyticsPage,
     renderAnalyticsTrendChart: renderAnalyticsTrendChart,
     animateMetric: animateAnalyticsMetric,

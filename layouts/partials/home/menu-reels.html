@@ -20,7 +20,7 @@
 {{- /* Always load full catalog; client filters by data-location-slug in real time. */ -}}
 {{- $apiUrl := "/api/menu-items.json" -}}
 <div id="menu-reels-viewport" class="menu-reels-viewport" data-home-menu-api="{{ $apiUrl }}"{{ with $locSlug }} data-location-slug="{{ . }}"{{ end }} data-auth-enabled="{{ site.Params.auth.enabled }}" data-menu-images="{{ site.Params.menuImageService.enabled }}">
-<div id="menu-reels-track" class="menu-reels-track">
+<div id="menu-reels-track" class="menu-reels-track" data-home-reels="1">
 <section class="hero_logo_container item menu-reels-slide menu-reels-slide--hero" data-cms-content-path="content/_index.md" data-cms-edit="hero-image">
 {{ $siteName := partial "site-name.html" . }}
 <h1 class="sr-only">{{ $siteName }}{{ with $locSlug }}: {{ . }}{{ end }}</h1>
@@ -49,8 +49,14 @@
 </section>
 {{ partial "components/contact_info.html" . }}
 <section class="hero-content menu-reels-slide menu-reels-slide--intro">
-  {{ partial "client/clienttourimages.html" . }}
-  {{ partial "socialmedia/share-button.html" . }}
+  <button type="button" class="reel-collapse-btn menu-reels-intro__collapse" data-reel-collapse="photos" aria-expanded="false" aria-controls="communityPhotosBody" aria-label="Show community photos">
+    <span class="reel-collapse-btn__chevron" aria-hidden="true"></span>
+    <span class="menu-reels-intro__title">Community Photos</span>
+  </button>
+  <div id="communityPhotosBody" class="menu-reels-intro__body">
+    {{ partial "client/clienttourimages.html" . }}
+    {{ partial "socialmedia/share-button.html" . }}
+  </div>
 </section>
 {{ $advertisementsRendered := false }}
 {{ range $sections }}
@@ -62,16 +68,23 @@
     {{ $promoCount := len .RegularPages }}
     <div class="main-menu-bg {{ $title }}">
       <div class="main-menu {{ $title }} item">
-        <section class="menu-header menu-reels-slide menu-reels-slide--section-title" data-reel-section="{{ $title }}" data-section-slug="{{ $secSlug }}"{{ with $contentPath }} data-content-path="{{ . }}"{{ end }} data-promo-section="1" data-item-count="{{ $promoCount }}" data-weight="{{ .Params.weight | default 0 }}" data-icon="{{ .Params.icon | default "" }}" data-images-secondary="{{ index .Params.images "secondary" | default "" }}" data-images-primary="{{ index .Params.images "primary" | default "" }}">
+        <section class="menu-header menu-reels-slide menu-reels-slide--section-title is-section-collapsed" data-reel-section="{{ $title }}" data-section-slug="{{ $secSlug }}"{{ with $contentPath }} data-content-path="{{ . }}"{{ end }} data-promo-section="1" data-item-count="{{ $promoCount }}" data-weight="{{ .Params.weight | default 0 }}" data-icon="{{ .Params.icon | default "" }}" data-images-secondary="{{ index .Params.images "secondary" | default "" }}" data-images-primary="{{ index .Params.images "primary" | default "" }}">
           <a class="menu-anchor" id="{{ $title }}"></a>
-          {{ partial "components/menu-header-actions-row.html" (dict "url" $titleurl "title" $title "sectionSlug" $secSlug "imagePrimary" (index .Params.images "primary")) }}
-          <a class="menu-header__link" href="{{ $titleurl }}">
+          {{ partial "components/menu-header-actions-row.html" (dict "url" $titleurl "title" $title "sectionSlug" $secSlug "imagePrimary" (index .Params.images "primary") "layoutSwitch" true) }}
+          <button type="button" class="reel-collapse-btn menu-header__collapse" data-reel-collapse="section" data-section-key="{{ $secSlug }}" aria-expanded="false" aria-controls="homepage-ads-container" aria-label="Show {{ $title }}">
+            <span class="reel-collapse-btn__chevron" aria-hidden="true"></span>
+            <span class="menu-header__collapse-label">
+              <span class="menu-header__collapse-title">Promotions</span>
+              <span class="menu-header__item-count" aria-live="polite"><span class="menu-header__item-count__value">{{ $promoCount }}</span> <span class="menu-header__item-count__suffix">{{ if eq $promoCount 1 }}item{{ else }}items{{ end }}</span></span>
+            </span>
+          </button>
+          <div class="menu-header__link">
             {{ if .Params.images.primary }}
               <img class="food item aos-init aos-animate" data-aos="zoom-out" src="{{ partial "ttms/menu-img-src.html" (dict "path" .Params.images.primary "size" "section") }}" alt="{{ $title }}" loading="lazy" width="640" height="640" data-src-path="{{ .Params.images.primary }}" onerror="window.TtmsThumbor&&window.TtmsThumbor.fallbackImg(this)">
             {{ end }}
             <div class="headerstyle item">
               <h2 class="center title" data-aos="zoom-out-right" data-aos-offset="50">
-                {{ $title }}
+                <a href="{{ $titleurl }}">{{ $title }}</a>
                 {{ if .Params.images.secondary }}
                   <img class="slideinimg aos-init aos-animate" data-aos="zoom-out-right" src="{{ partial "ttms/menu-img-src.html" (dict "path" .Params.images.secondary "size" "decoration") }}" alt="{{ $title }} decoration" loading="lazy" width="160" height="200">
                 {{ end }}
@@ -81,7 +94,7 @@
             {{ with .Summary }}
             <div class="menu-summary item">{{ . }}</div>
             {{ end }}
-          </a>
+          </div>
         </section>
       </div>
     </div>
@@ -98,16 +111,23 @@
     {{ $contentPath := partial "menu/content-path.html" . }}
     <div class="main-menu-bg {{ .LinkTitle }}">
       <div class="main-menu {{ .LinkTitle }} item">
-        <section class="menu-header menu-reels-slide" data-home-menu-lazy data-reel-section="{{ .LinkTitle }}" data-section-slug="{{ $secSlug }}"{{ with $contentPath }} data-content-path="{{ . }}"{{ end }} data-item-count="{{ $itemCount }}" data-weight="{{ .Params.weight | default 0 }}" data-icon="{{ .Params.icon | default "" }}" data-images-secondary="{{ index .Params.images "secondary" | default "" }}" data-images-primary="{{ index .Params.images "primary" | default "" }}" aria-busy="true">
+        <section class="menu-header menu-reels-slide is-section-collapsed" data-home-menu-lazy data-reel-section="{{ .LinkTitle }}" data-section-slug="{{ $secSlug }}"{{ with $contentPath }} data-content-path="{{ . }}"{{ end }} data-item-count="{{ $itemCount }}" data-weight="{{ .Params.weight | default 0 }}" data-icon="{{ .Params.icon | default "" }}" data-images-secondary="{{ index .Params.images "secondary" | default "" }}" data-images-primary="{{ index .Params.images "primary" | default "" }}" aria-busy="true">
           <a class="menu-anchor" id="{{ .LinkTitle }}"></a>
-          {{ partial "components/menu-header-actions-row.html" (dict "url" .RelPermalink "title" .LinkTitle "sectionSlug" $secSlug "imagePrimary" (index .Params.images "primary")) }}
-          <a class="menu-header__link" href="{{ .RelPermalink }}">
+          {{ partial "components/menu-header-actions-row.html" (dict "url" .RelPermalink "title" .LinkTitle "sectionSlug" $secSlug "imagePrimary" (index .Params.images "primary") "layoutSwitch" true) }}
+          <button type="button" class="reel-collapse-btn menu-header__collapse" data-reel-collapse="section" data-section-key="{{ $secSlug }}" aria-expanded="false" aria-label="Show {{ .LinkTitle }}">
+            <span class="reel-collapse-btn__chevron" aria-hidden="true"></span>
+            <span class="menu-header__collapse-label">
+              <span class="menu-header__collapse-title">{{ .LinkTitle }}</span>
+              <span class="menu-header__item-count" aria-live="polite"><span class="menu-header__item-count__value">{{ $itemCount }}</span> <span class="menu-header__item-count__suffix">{{ if eq $itemCount 1 }}item{{ else }}items{{ end }}</span></span>
+            </span>
+          </button>
+          <div class="menu-header__link">
             {{ if .Params.images.primary }}
               <img class="food item aos-init aos-animate" data-aos="zoom-out" src="{{ partial "ttms/menu-img-src.html" (dict "path" .Params.images.primary "size" "section") }}" alt="{{ .LinkTitle }}" loading="lazy" width="640" height="640" data-src-path="{{ .Params.images.primary }}" onerror="window.TtmsThumbor&&window.TtmsThumbor.fallbackImg(this)">
             {{ end }}
             <div class="headerstyle item">
               <h2 class="center title" data-aos="zoom-out-right" data-aos-offset="50">
-                {{ .LinkTitle }}
+                <a href="{{ .RelPermalink }}">{{ .LinkTitle }}</a>
                 {{ if .Params.images.secondary }}
                   <img class="slideinimg aos-init aos-animate" data-aos="zoom-out-right" src="{{ partial "ttms/menu-img-src.html" (dict "path" .Params.images.secondary "size" "decoration") }}" alt="{{ .LinkTitle }} decoration" loading="lazy" width="160" height="200">
                 {{ end }}
@@ -117,7 +137,7 @@
             <div class="menu-summary item">
               {{ .Summary }}
             </div>
-          </a>
+          </div>
         </section>
       </div>
     </div>
@@ -132,5 +152,23 @@
   </div>
 </section>
 {{- end -}}
+<script>
+  (function () {
+    try {
+      document.querySelectorAll('#menu-reels-track .menu-header[data-section-slug]').forEach(function (header) {
+        var slug = header.getAttribute('data-section-slug') || '';
+        var stored = sessionStorage.getItem('ttms-reel-collapse:section:' + slug);
+        if (stored == null && header.hasAttribute('data-promo-section')) {
+          stored = sessionStorage.getItem('ttms-reel-collapse:promotions');
+        }
+        var collapsed = stored !== '0';
+        header.classList.toggle('is-section-collapsed', collapsed);
+        if (header.hasAttribute('data-promo-section')) {
+          document.documentElement.classList.toggle('ttms-promotions-collapsed', collapsed);
+        }
+      });
+    } catch (e) {}
+  })();
+</script>
 </div>
 </div>

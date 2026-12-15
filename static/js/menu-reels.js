@@ -281,11 +281,7 @@
     if (!track || !slide) return;
     if (isSmoothNavMode()) {
       var top = Math.max(0, slideScrollTop(track, slide));
-      if (isCoarsePointer()) {
-        scrollWindowInstant(top);
-      } else {
-        window.scrollTo({ top: top, left: 0, behavior: behavior || 'smooth' });
-      }
+      scrollWindowInstant(top);
     } else {
       track.scrollTo({
         top: slideScrollTop(track, slide),
@@ -682,7 +678,11 @@
     if (typeof window.closeMenublockDropdown === 'function') {
       window.closeMenublockDropdown();
     }
-    scrollToSectionId(id);
+    var opened = false;
+    if (typeof window.expandReelSection === 'function') {
+      opened = window.expandReelSection(id);
+    }
+    if (!opened) scrollToSectionId(id);
     history.replaceState(null, '', window.location.pathname + window.location.search + '#' + id);
     return true;
   }
@@ -1210,9 +1210,12 @@
           var hashId = decodeURIComponent(window.location.hash.replace(/^#/, ''));
           var hashSlide = findSlideForSectionId(hashId);
           if (hashSlide) {
-            requestAnimationFrame(function () {
-              scrollToSlide(hashSlide, 'auto');
-            });
+            var openedFromHash = typeof window.expandReelSection === 'function' && window.expandReelSection(hashId);
+            if (!openedFromHash) {
+              requestAnimationFrame(function () {
+                scrollToSlide(hashSlide, 'auto');
+              });
+            }
           }
         } else if (!track._ttmsReelsScrolledToStart) {
           track._ttmsReelsScrolledToStart = true;
@@ -1498,6 +1501,13 @@
     var cardMenu = card.querySelector('.menu-item-title-row .menu-item-actions, .menu-item-actions');
     if (!cardMenu) return;
     var menu = cardMenu.cloneNode(true);
+    if (cardMenu._actionsPanel && !menu.querySelector('.menu-item-actions__menu')) {
+      var panelClone = cardMenu._actionsPanel.cloneNode(true);
+      panelClone.classList.remove('is-floating', 'is-open', 'is-closing', 'is-flipped');
+      panelClone.hidden = true;
+      panelClone.removeAttribute('style');
+      menu.appendChild(panelClone);
+    }
     menu.classList.remove('is-open');
     var trigger = menu.querySelector('.menu-item-actions__trigger');
     var panel = menu.querySelector('.menu-item-actions__menu');
@@ -1754,6 +1764,38 @@
   window.shouldOpenMenuItemOrderFromEvent = shouldOpenMenuItemOrderFromEvent;
   window.openMenuReelsItemModal = openMenuReelsItemModal;
   window.closeMenuReelsItemModal = closeMenuReelsItemModal;
+
+  var MENU_LAYOUT_KEY = 'ttms-menu-layout';
+
+  function applyMenuLayout(mode) {
+    if (typeof window.setMenuLayout === 'function') {
+      window.setMenuLayout(mode);
+      return;
+    }
+    var next = mode === 'list' || mode === 'mobile' ? mode : 'grid';
+    document.documentElement.setAttribute('data-menu-layout', next);
+    try { localStorage.setItem(MENU_LAYOUT_KEY, next); } catch (err) {}
+    var buttons = document.querySelectorAll('[data-menu-layout-choice]');
+    for (var i = 0; i < buttons.length; i++) {
+      var on = buttons[i].getAttribute('data-menu-layout-choice') === next;
+      buttons[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+      buttons[i].classList.toggle('is-active', on);
+    }
+  }
+
+  function bindMenuLayoutToggle() {
+    var saved = 'grid';
+    try {
+      var stored = localStorage.getItem(MENU_LAYOUT_KEY);
+      if (stored === 'list' || stored === 'grid' || stored === 'mobile') saved = stored;
+    } catch (err) {}
+    applyMenuLayout(saved);
+    document.addEventListener('click', function (event) {
+      var btn = event.target && event.target.closest ? event.target.closest('[data-menu-layout-choice]') : null;
+      if (!btn) return;
+      applyMenuLayout(btn.getAttribute('data-menu-layout-choice'));
+    });
+  }
   window.ensureMenuReelsItemModalClosed = ensureMenuReelsItemModalClosed;
   window.closeAllUiPanels = closeAllUiPanels;
   window.closeAllPanelsBeforeNavigation = closeAllPanelsBeforeNavigation;
@@ -1778,11 +1820,13 @@
     document.addEventListener('DOMContentLoaded', function () {
       initMenuReels({ immediate: true });
       bindMenuReelsItemModal();
+      bindMenuLayoutToggle();
       registerLifecycle();
     });
   } else {
     initMenuReels({ immediate: true });
     bindMenuReelsItemModal();
+    bindMenuLayoutToggle();
     registerLifecycle();
   }
 })();

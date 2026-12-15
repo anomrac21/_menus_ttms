@@ -320,6 +320,8 @@
         flow: 'menu_order',
         client_id: cfg().clientId || '',
         restaurant_name: cfg().restaurantName || '',
+        client_logo_url: originBase() ? originBase() + '/branding/favicon512.webp' : '',
+        site_origin: originBase(),
         location: context.location || '',
         order_mode: context.orderMode || '',
         table_number: context.tableNumber || '',

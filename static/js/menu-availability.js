@@ -441,6 +441,10 @@
     ev.preventDefault();
     ev.stopPropagation();
     var root = btn.closest('[data-menu-item-actions]');
+    if (!root) {
+      var panel = btn.closest('.menu-item-actions__menu');
+      root = panel && panel._actionsOwner;
+    }
     if (!root) return;
     var url = root.getAttribute('data-item-url') || '';
     setUnavailable(url, !isSoldOut(url)).catch(function () {});

@@ -551,8 +551,17 @@
     if (live.regularImagesArray != null) card.setAttribute('data-regular-images-array', live.regularImagesArray);
   }
 
+  function actionsPanel(menu) {
+    if (!menu) return null;
+    if (menu._actionsPanel && menu._actionsPanel.isConnected) return menu._actionsPanel;
+    return menu.querySelector('.menu-item-actions__menu');
+  }
+
   function viewButton(card) {
-    return card.querySelector('.menu-item-actions__option--view');
+    var button = card.querySelector('.menu-item-actions__option--view');
+    if (button) return button;
+    var panel = actionsPanel(card.querySelector('[data-menu-item-actions]'));
+    return panel ? panel.querySelector('.menu-item-actions__option--view') : null;
   }
 
   function viewOptionMarkup(viewing) {
@@ -838,7 +847,9 @@
   }
 
   function ensureViewButton(menu) {
-    if (!menu || menu.querySelector('.menu-item-actions__option--view')) return;
+    if (!menu) return;
+    var panel = actionsPanel(menu);
+    if ((panel && panel.querySelector('.menu-item-actions__option--view')) || menu.querySelector('.menu-item-actions__option--view')) return;
     var button = document.createElement('button');
     button.type = 'button';
     button.className = 'menu-item-actions__option menu-item-actions__option--view';
@@ -846,12 +857,11 @@
     button.setAttribute('data-auth', 'admin-site');
     button.hidden = true;
     button.innerHTML = viewOptionMarkup(false);
-    var edit = menu.querySelector('.menu-item-actions__option--edit');
+    var edit = (panel && panel.querySelector('.menu-item-actions__option--edit')) || menu.querySelector('.menu-item-actions__option--edit');
     if (edit && edit.parentNode) {
       edit.parentNode.insertBefore(button, edit);
       return;
     }
-    var panel = menu.querySelector('.menu-item-actions__menu');
     if (panel) panel.appendChild(button);
   }
 
@@ -955,7 +965,7 @@
       var actions = host.querySelector('[data-menu-item-actions]');
       if (actions) ensureViewButton(actions);
       var trigger = actions && actions.querySelector('.menu-item-actions__trigger');
-      var button = actions && actions.querySelector('.menu-item-actions__option--view');
+      var button = viewButton(host);
       ensureBadge(trigger, show);
       if (button) {
         button.classList.toggle('is-snapshot-available', show);

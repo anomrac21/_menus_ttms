@@ -27,7 +27,7 @@
 
 /* Settings popover above dock */
 #footerSettings {
-    --footer-settings-accent: color-mix(in srgb, var(--selected-button-color3) 55%, var(--scheme-white));
+    --footer-settings-accent: var(--accent-color, var(--selected-button-color1));
     position: relative;
     width: min(100%, 22rem);
     margin: 0;
@@ -141,6 +141,68 @@
     flex-direction: column;
     gap: 0.45rem;
     padding: 0.65rem;
+}
+
+.footer-settings-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 0.15rem 0.15rem 0.35rem;
+}
+
+.footer-settings-layout__label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--footer-text-color, var(--scheme-white)) 62%, transparent);
+}
+
+.footer-settings-layout__toggle {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.35rem;
+}
+
+@media (max-width: 768px) {
+    .footer-settings-layout__toggle {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (min-width: 769px) {
+    .footer-settings-layout__choice--mobile {
+        display: none;
+    }
+}
+
+.footer-settings-layout__choice {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 2.4rem;
+    margin: 0;
+    padding: 0.4rem 0.6rem;
+    border: 1px solid color-mix(in srgb, var(--scheme-white) 16%, transparent);
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--scheme-white) 6%, transparent);
+    color: var(--footer-text-color, var(--scheme-white));
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.footer-settings-layout__choice.is-active {
+    background: var(--footer-settings-accent);
+    border-color: var(--footer-settings-accent);
+    color: var(--button-text-color1, #fff);
+}
+
+.footer-settings-layout__choice:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--footer-settings-accent) 70%, var(--scheme-white));
+    outline-offset: 2px;
 }
 
 .footer-settings-popover__btn,

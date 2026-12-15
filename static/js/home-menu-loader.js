@@ -80,17 +80,20 @@
   }
 
   function updateSectionCountDisplay(section, count, loading) {
-    var root = getCountRoot(section);
-    if (!root) return;
-    var valueEl = root.querySelector('.menu-header__item-count__value');
-    if (valueEl) {
-      valueEl.textContent = String(count);
-    } else {
-      root.textContent = count + (count === 1 ? ' item' : ' items');
-    }
-    setCountSuffix(root, count);
-    root.classList.toggle('is-count-loading', !!loading);
-    root.classList.toggle('is-count-pending', !!loading);
+    if (!section) return;
+    var roots = section.querySelectorAll('.menu-header__item-count');
+    if (!roots.length) return;
+    roots.forEach(function (root) {
+      var valueEl = root.querySelector('.menu-header__item-count__value');
+      if (valueEl) {
+        valueEl.textContent = String(count);
+      } else {
+        root.textContent = count + (count === 1 ? ' item' : ' items');
+      }
+      setCountSuffix(root, count);
+      root.classList.toggle('is-count-loading', !!loading);
+      root.classList.toggle('is-count-pending', !!loading);
+    });
     section.classList.toggle('is-section-loading', !!loading);
   }
 
@@ -506,6 +509,7 @@
     slot.setAttribute('data-reel-section', header.getAttribute('data-reel-section') || '');
     slot.setAttribute('data-section-slug', header.getAttribute('data-section-slug') || '');
     slot.setAttribute('data-reel-slot-index', String(index));
+    if (header.classList.contains('is-section-collapsed')) slot.classList.add('is-section-collapsed');
     slot.setAttribute('aria-busy', 'true');
     slot.setAttribute('aria-label', 'Loading menu item');
     var throb = document.createElement('div');
@@ -648,6 +652,7 @@
     var card = wrap.firstElementChild;
     if (!card) return false;
     card.setAttribute('data-reel-slot-index', String(index));
+    if (header.classList.contains('is-section-collapsed')) card.classList.add('is-section-collapsed');
     node.replaceWith(card);
     return true;
   }

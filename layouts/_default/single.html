@@ -41,9 +41,10 @@
           {{end}}
         {{end}}
 
-        <div class="menu-item-expanded-content" style="display: block;">
+        <div class="menu-item-expanded-content">
           {{ $hasSinglePageCarousel := $imgData.hasImage }}
           <div class="expanded-item-details single-page-content{{ if and (not $hasSinglePageCarousel) .Site.Params.menuImageService.enabled }} expanded-item-details--no-carousel{{ end }}" data-menu-image-client-id="{{ .Site.Params.contentManagement.clientId | default "" }}" data-menu-item-path="{{ .RelPermalink }}">
+            <div class="expanded-item-media">
             {{- if .Site.Params.menuImageService.enabled -}}
             {{ partial "components/menu-smash-pass.html" (dict "menuItemPath" .RelPermalink "extraClass" "menu-smash-pass--single-page") }}
             {{- else -}}
@@ -63,6 +64,8 @@
           </div>
             {{ end }}
             {{- end -}}
+            </div>
+            <div class="expanded-item-copy">
 
           <div class="expanded-item-description single-page-description">
               {{ .Content }}
@@ -355,6 +358,7 @@
               <span class="cart-button-price"></span>
             </button>
           </div>
+            </div>
           </div>
         </div>
       </div>

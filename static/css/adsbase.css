@@ -1211,3 +1211,158 @@ body.ads-reels-open {
     font-weight: 700;
     cursor: pointer;
 }
+
+.ttms-ad-countdown {
+    position: fixed;
+    top: calc(var(--ttms-header-height, 5em) + 0.55rem);
+    right: 0.85rem;
+    z-index: calc(var(--ttms-z-header, 100) + 20);
+    margin: 0;
+    padding: 0.45rem 0.8rem;
+    border-radius: 999px;
+    background: var(--button-color1, var(--accent-color, #a92700));
+    color: var(--button-text-color1, #fff);
+    font-size: 0.95rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    line-height: 1.2;
+    box-shadow: 0 8px 22px color-mix(in srgb, var(--scheme-black) 35%, transparent);
+    pointer-events: none;
+}
+
+.ttms-ad-countdown[hidden] {
+    display: none !important;
+}
+
+/* Dish pages: ads sit in a row of cards. 100dvw panels shrink into cropped slices. */
+main.main--offset ~ .bottomads #pageadscontainer section.sticky,
+main.main--offset ~ .bottomads .menu-ad.sticky {
+    position: relative !important;
+    top: auto !important;
+    min-height: 0 !important;
+    scroll-snap-align: none !important;
+    scroll-margin-top: 0 !important;
+}
+
+main.main--offset ~ .bottomads .menu-ad-scroll-end {
+    display: none !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+main.main--offset ~ .bottomads #pageadscontainer,
+main.main--offset ~ .bottomads #pageadscontainer section,
+main.main--offset ~ .bottomads .menu-ad,
+main.main--offset ~ .bottomads #pageadscontainer.frontpageads section.menu-ad--reels-preview {
+    display: block;
+    min-height: 0 !important;
+    height: auto !important;
+}
+
+main.main--offset ~ .bottomads #pageadscontainer section .inner,
+main.main--offset ~ .bottomads #pageadscontainer.frontpageads section.menu-ad--reels-preview .inner.ads-list--preview {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    gap: 0.75rem;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 72rem !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin-inline: auto;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scroll-snap-type: x proximity;
+    background: transparent !important;
+    box-sizing: border-box;
+}
+
+main.main--offset ~ .bottomads #pageadscontainer section .inner .ad-panel,
+main.main--offset ~ .bottomads #pageadscontainer.frontpageads section.menu-ad--reels-preview ul.inner.ads-list--preview li.ad-panel.ad-panel--preview {
+    position: relative !important;
+    flex: 0 0 min(100%, 28rem) !important;
+    width: min(100%, 28rem) !important;
+    max-width: min(100%, 28rem) !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    left: auto !important;
+    overflow: hidden;
+    border-radius: 1rem;
+    scroll-snap-align: start;
+    background: color-mix(in srgb, var(--scheme-white) 6%, var(--hero-bg-color-1, var(--main-bg)));
+}
+
+main.main--offset ~ .bottomads #pageadscontainer.frontpageads section.menu-ad--reels-preview ul.inner.ads-list--preview li.ad-panel.ad-panel--preview .ad-preview-media {
+    position: relative !important;
+    inset: auto !important;
+    height: auto !important;
+    overflow: hidden;
+    background: transparent;
+}
+
+main.main--offset ~ .bottomads #pageadscontainer section .inner .ad-panel img,
+main.main--offset ~ .bottomads #pageadscontainer section .inner .ad-panel video,
+main.main--offset ~ .bottomads #pageadscontainer.frontpageads section.menu-ad--reels-preview ul.inner.ads-list--preview li.ad-panel.ad-panel--preview .ad-preview-media img,
+main.main--offset ~ .bottomads #pageadscontainer.frontpageads section.menu-ad--reels-preview ul.inner.ads-list--preview li.ad-panel.ad-panel--preview .ad-preview-media video.ad-video {
+    position: relative !important;
+    inset: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: min(70dvh, 36rem) !important;
+    left: auto !important;
+    top: auto !important;
+    margin: 0 !important;
+    object-fit: contain !important;
+    object-position: center center;
+}
+
+main.main--offset ~ .bottomads .ad-portrait-bg,
+main.main--offset ~ .bottomads #pageadscontainer section .inner .ad-panel img.ad-portrait-bg {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-height: none !important;
+    object-fit: cover !important;
+}
+
+/* Video ads: a portrait card with the video centered inside it.
+   width:auto + left:0 on a wide black panel leaves the picture stuck to the left. */
+main.main--offset ~ .bottomads #pageadscontainer.frontpageads section.menu-ad--reels-preview ul.inner.ads-list--preview li.ad-panel.ad-panel--preview:has(video.ad-video) {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    max-width: 100% !important;
+    height: min(72dvh, 36rem) !important;
+    max-height: min(72dvh, 36rem) !important;
+    aspect-ratio: 9 / 16;
+    background: #000 !important;
+}
+
+main.main--offset ~ .bottomads #pageadscontainer.frontpageads section.menu-ad--reels-preview ul.inner.ads-list--preview li.ad-panel.ad-panel--preview:has(video.ad-video) .ad-preview-media {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    background: #000 !important;
+}
+
+main.main--offset ~ .bottomads #pageadscontainer.frontpageads section.menu-ad--reels-preview ul.inner.ads-list--preview li.ad-panel.ad-panel--preview:has(video.ad-video) .ad-preview-media video.ad-video {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    left: 0 !important;
+    top: 0 !important;
+    margin: 0 !important;
+    object-fit: contain !important;
+    object-position: center center !important;
+}

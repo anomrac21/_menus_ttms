@@ -35,6 +35,40 @@
   {{ partial "head.html" . }}
 </head>
 <body{{ if $isMenuReelsPage }} class="menu-reels-mode"{{ end }}{{ if $isPaymentReturn }} class="ttms-payment-return"{{ end }}{{ if $isDeliveryPage }} class="ttms-delivery-page"{{ end }}>
+  <script>
+    try {
+      var ttmsReelRoot = document.documentElement;
+      [
+        ['contact', 'ttms-contact-collapsed'],
+        ['photos', 'ttms-photos-collapsed'],
+        ['promotions', 'ttms-promotions-collapsed']
+      ].forEach(function (pair) {
+        if (sessionStorage.getItem('ttms-reel-collapse:' + pair[0]) !== '0') ttmsReelRoot.classList.add(pair[1]);
+      });
+      var ttmsMenuLayout = localStorage.getItem('ttms-menu-layout');
+      var ttmsLayoutNarrow = window.matchMedia('(max-width: 768px)').matches;
+      var ttmsLayoutNext = (ttmsMenuLayout === 'list' || ttmsMenuLayout === 'grid' || ttmsMenuLayout === 'mobile')
+        ? ttmsMenuLayout
+        : (ttmsLayoutNarrow ? 'mobile' : 'grid');
+      ttmsReelRoot.setAttribute('data-menu-layout', ttmsLayoutNext);
+    } catch (e) {}
+    window.setMenuLayout = function (mode) {
+      var next = mode === 'list' || mode === 'mobile' ? mode : 'grid';
+      document.documentElement.setAttribute('data-menu-layout', next);
+      var track = document.getElementById('menu-reels-track');
+      if (track) track.setAttribute('data-menu-layout', next);
+      try { localStorage.setItem('ttms-menu-layout', next); } catch (err) {}
+      var buttons = document.querySelectorAll('[data-menu-layout-choice]');
+      for (var i = 0; i < buttons.length; i++) {
+        var on = buttons[i].getAttribute('data-menu-layout-choice') === next;
+        buttons[i].classList.toggle('is-active', on);
+        buttons[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+    };
+    document.addEventListener('DOMContentLoaded', function () {
+      window.setMenuLayout(document.documentElement.getAttribute('data-menu-layout') || 'grid');
+    });
+  </script>
   <a class="skip-link" href="#main">Skip to main content</a>
   {{- if not $isDeliveryPage }}
   {{ partial "layout/loader.html" . }}
@@ -103,6 +137,7 @@
   {{- end -}}
   <script src="{{ partial "head/asset-url.html" "/js/menu-nav-mode.js" }}" defer></script>
   <script src="{{ partial "head/asset-url.html" "/js/menu-reels.js" }}" defer></script>
+  <script src="{{ partial "head/asset-url.html" "/js/reel-collapse.js" }}" defer></script>
   
   <!-- Core app functionality: deferred -->
   <script src="/js/app.js" defer></script>

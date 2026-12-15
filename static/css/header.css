@@ -481,8 +481,7 @@ body > #ttms-site-header.site-header {
     padding-inline-end: 0.85em;
     list-style: none;
     scroll-behavior: smooth;
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in srgb, var(--scheme-white) 35%, transparent) transparent;
+    scrollbar-width: none;
     gap: 0.4em;
     align-items: center;
     -webkit-overflow-scrolling: touch;
@@ -492,7 +491,8 @@ body > #ttms-site-header.site-header {
 }
 
 #menublock::-webkit-scrollbar {
-    height: 4px;
+    display: none;
+    height: 0;
 }
 
 #menublock::-webkit-scrollbar-track {
@@ -533,38 +533,24 @@ body > #ttms-site-header.site-header {
     min-height: var(--menublock-chip-height);
     padding: 0.45em 0.35em 0.4em;
     border-radius: var(--menublock-chip-radius);
-    border: 1px solid color-mix(in srgb, var(--header-border-color) 45%, transparent);
-    background: linear-gradient(
-        160deg,
-        color-mix(in srgb, var(--scheme-white) 10%, transparent) 0%,
-        color-mix(in srgb, var(--scheme-white) 4%, transparent) 100%
-    );
-    box-shadow:
-        0 2px 10px color-mix(in srgb, var(--scheme-black) 22%, transparent),
-        inset 0 1px 0 color-mix(in srgb, var(--scheme-white) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--header-border-color) 16%, transparent);
+    background: color-mix(in srgb, var(--scheme-white) 6%, transparent);
+    box-shadow: none;
     text-decoration: none;
     color: var(--menublock-ink);
-    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+    transition: border-color 0.2s ease, background 0.2s ease;
     -webkit-tap-highlight-color: transparent;
 }
 
 #menublock .menublock-link:hover,
 #menublock .menublock-link:focus-visible {
-    transform: translateY(-2px);
-    border-color: var(--header-border-color);
-    background: linear-gradient(
-        160deg,
-        color-mix(in srgb, var(--scheme-white) 16%, transparent) 0%,
-        color-mix(in srgb, var(--scheme-white) 8%, transparent) 100%
-    );
-    box-shadow:
-        0 6px 16px color-mix(in srgb, var(--scheme-black) 28%, transparent),
-        inset 0 1px 0 color-mix(in srgb, var(--scheme-white) 18%, transparent);
+    border-color: color-mix(in srgb, var(--header-border-color) 40%, transparent);
+    background: color-mix(in srgb, var(--scheme-white) 10%, transparent);
     outline: none;
 }
 
 #menublock .menublock-link:active {
-    transform: translateY(0) scale(0.98);
+    background: color-mix(in srgb, var(--scheme-white) 14%, transparent);
 }
 
 /* Icon well (matches contact-cta icon circle) */
@@ -572,11 +558,11 @@ body > #ttms-site-header.site-header {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 2.35rem;
-    height: 2.35rem;
+    width: 2.15rem;
+    height: 2.15rem;
     border-radius: 50%;
-    background: color-mix(in srgb, var(--scheme-white) 20%, transparent);
-    box-shadow: 0 2px 6px color-mix(in srgb, var(--scheme-black) 18%, transparent);
+    background: color-mix(in srgb, var(--scheme-white) 10%, transparent);
+    box-shadow: none;
     flex-shrink: 0;
     transition: transform 0.2s ease, background 0.2s ease;
 }
@@ -636,8 +622,8 @@ body > #ttms-site-header.site-header {
 #menublock .menublock-link__label,
 #menublock span {
     color: var(--menublock-ink);
-    font-size: 0.62rem;
-    font-weight: 700;
+    font-size: 0.68rem;
+    font-weight: 600;
     line-height: 1.15;
     text-align: center;
     display: -webkit-box;
@@ -646,11 +632,11 @@ body > #ttms-site-header.site-header {
     overflow: hidden;
     width: 100%;
     margin: 0;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.01em;
     text-transform: none;
     font-variant: normal;
-    opacity: 0.92;
-    text-shadow: 0 1px 2px color-mix(in srgb, var(--scheme-black) 45%, transparent);
+    opacity: 0.88;
+    text-shadow: none;
     transition: opacity 0.2s ease;
 }
 
@@ -662,27 +648,21 @@ body > #ttms-site-header.site-header {
 #menublock .menublock-item.active .menublock-link,
 #menublock li.active .menublock-link,
 #menublock li.active a {
-    border-color: var(--menublock-accent-border);
-    background: linear-gradient(
-        135deg,
-        var(--menublock-accent-a) 0%,
-        var(--menublock-accent-b) 100%
-    );
-    color: var(--scheme-ink-muted);
-    box-shadow:
-        0 4px 14px color-mix(in srgb, var(--scheme-black) 30%, transparent),
-        inset 0 1px 0 color-mix(in srgb, var(--scheme-white) 25%, transparent);
+    border-color: transparent;
+    background: var(--accent-color, var(--selected-button-color1));
+    color: var(--accent-text-color, #fff);
+    box-shadow: none;
 }
 
 #menublock .menublock-item.active .menublock-link__icon,
 #menublock li.active .menublock-link__icon {
-    background: color-mix(in srgb, var(--scheme-white) 38%, transparent);
+    background: color-mix(in srgb, var(--accent-text-color, #fff) 16%, transparent);
 }
 
 #menublock .menublock-item.active .menublock-link__label,
 #menublock li.active .menublock-link__label,
 #menublock li.active span {
-    color: var(--scheme-ink-muted);
+    color: var(--accent-text-color, #fff);
     text-shadow: none;
     opacity: 1;
 }
@@ -691,8 +671,8 @@ body > #ttms-site-header.site-header {
 #menublock .menublock-item--locations .menublock-link--locations,
 #menublock .menublock-item--search .menublock-link--search,
 #menublock .menublock-item--tags .menublock-link--tags {
-    border-color: color-mix(in srgb, var(--header-border-color) 70%, transparent);
-    background: linear-gradient(160deg, color-mix(in srgb, var(--scheme-header-bg) 45%, transparent), color-mix(in srgb, var(--scheme-header-bg) 35%, transparent));
+    border-color: color-mix(in srgb, var(--header-border-color) 16%, transparent);
+    background: color-mix(in srgb, var(--scheme-white) 6%, transparent);
 }
 
 #menublock .menublock-item--locations .menublock-link--locations:hover,
@@ -701,8 +681,8 @@ body > #ttms-site-header.site-header {
 #menublock .menublock-item--search .menublock-link--search:focus-visible,
 #menublock .menublock-item--tags .menublock-link--tags:hover,
 #menublock .menublock-item--tags .menublock-link--tags:focus-visible {
-    border-color: var(--header-border-color);
-    background: linear-gradient(160deg, color-mix(in srgb, var(--scheme-header-bg) 58%, transparent), color-mix(in srgb, var(--scheme-header-bg) 48%, transparent));
+    border-color: color-mix(in srgb, var(--header-border-color) 40%, transparent);
+    background: color-mix(in srgb, var(--scheme-white) 10%, transparent);
 }
 
 #menublock .menublock-item--locations .menublock-link__label,

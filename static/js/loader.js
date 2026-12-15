@@ -609,29 +609,8 @@ document.addEventListener('DOMContentLoaded', function() {
         hideLoader();
     });
 
-    async function maybeHoldLoaderForReels(kind) {
-        if (!loaderReelsTurn(kind)) return false;
-        if (!window.AdsClient || typeof window.AdsClient.showReelsOnLoader !== 'function') return false;
-        loaderReelsHolding = true;
-        var shown = false;
-        try {
-            shown = await window.AdsClient.showReelsOnLoader();
-        } catch (err) {
-            shown = false;
-        }
-        if (!shown || !document.body.classList.contains('ads-reels-open')) {
-            loaderReelsHolding = false;
-            return false;
-        }
-        if (maxLoaderTimeout) {
-            clearTimeout(maxLoaderTimeout);
-            maxLoaderTimeout = null;
-        }
-        if (globalLoaderKillTimeout) {
-            clearTimeout(globalLoaderKillTimeout);
-            globalLoaderKillTimeout = null;
-        }
-        return true;
+    async function maybeHoldLoaderForReels() {
+        return false;
     }
 
     function isIosLoader() {
