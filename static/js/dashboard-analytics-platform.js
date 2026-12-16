@@ -558,7 +558,14 @@
     setText('insightsMenuDishes', html);
     paintDishMetric(rows.length);
     paintBehaviourLocations(data);
+    var funnelHtmlNow = funnelHtml(data && data.observedFunnel);
+    setText('insightsObservedFunnel', funnelHtmlNow);
+    setText('insightsOrdersFunnel', funnelHtmlNow);
     var orders = (root && root._orderStats) || null;
+    if (orders) {
+      setMetricPanel('insightsSales', salesHtml(orders));
+      setMetricPanel('insightsCustomers', customersHtml(data, orders));
+    }
     setMetricPanel('insightsRecommendations', recommendationsHtml(data, orders));
     setMetricPanel('insightsReports', reportHtml(data, orders));
   }
@@ -596,8 +603,34 @@
       return hourSortKey(a.name) - hourSortKey(b.name);
     });
     return top.map(function (row) {
-      return { name: formatHourAmPm(row.name), count: row.count };
+      return { name: formatHourAmPm(row.name), count: row.count, items: row.items || [] };
     });
+  }
+
+  function peakDayRows(data) {
+    var source = data && Array.isArray(data.peakDays) && data.peakDays.length ? data.peakDays : peakDays((data && data.rows) || []);
+    return source.filter(function (row) { return (Number(row.count) || 0) > 0; });
+  }
+
+  function peakExpandTable(rows, label) {
+    if (!rows || !rows.length) {
+      return '<p class="dashboard-analytics-subtitle">Not available for this period yet.</p>';
+    }
+    bindQrChannelToggle();
+    var html = '<table class="insights-table"><thead><tr><th>' + escapeHtml(label) + '</th><th>Count</th></tr></thead><tbody>';
+    rows.forEach(function (row) {
+      var places = row.items || [];
+      if (!places.length) {
+        html += '<tr><td>' + escapeHtml(row.name) + '</td><td>' + escapeHtml(count(row.count)) + '</td></tr>';
+        return;
+      }
+      html += '<tr><td><button type="button" class="insights-channel-toggle" aria-expanded="false"><i class="fa fa-chevron-right" aria-hidden="true"></i> ' +
+        escapeHtml(row.name) + '</button></td><td>' + escapeHtml(count(row.count)) + '</td></tr>';
+      places.forEach(function (place) {
+        html += '<tr class="insights-channel-place" hidden><td>' + escapeHtml(place.name) + '</td><td>' + escapeHtml(count(place.count)) + '</td></tr>';
+      });
+    });
+    return html + '</tbody></table>';
   }
 
   function metricCards(bits) {
@@ -844,14 +877,16 @@
               ' are still open under Ordering. Completed sales appear when tickets become ready or paid.'
             : 'No completed TTMenus sales in this period yet. Unconfirmed tickets and menu order clicks stay under Ordering.') +
           '</p>' +
-          (stats.note ? '<p class="dashboard-analytics-subtitle">' + escapeHtml(stats.note) + '</p>' : ''),
+          (stats.note ? '<p class="dashboard-analytics-subtitle">' + escapeHtml(stats.note) + '</p>' : '') +
+          restaurantSection(),
         bits: []
       };
     }
     var bits = salesMetricBits(stats);
     var html =
       metricCards(bits) +
-      '<p class="dashboard-analytics-subtitle">Completed TTMenus sales only (ready and paid). Open tickets stay under Ordering.</p>';
+      '<p class="dashboard-analytics-subtitle">Completed TTMenus sales only (ready and paid). Open tickets stay under Ordering.</p>' +
+      restaurantSection();
     if (Array.isArray(stats.popularItems) && stats.popularItems.length) {
       html +=
         '<h3 class="dashboard-notify-subsection-title">Top selling items</h3>' +
@@ -927,7 +962,8 @@
         escapeHtml(count(stats.customerCount)) +
         ' customers placed a TTMenus order. ' +
         escapeHtml(count(stats.repeatCustomers)) +
-        ' ordered more than once in this period.</p>';
+        ' ordered more than once in this period.</p>' +
+        restaurantSection();
     } else if (returning) {
       html +=
         '<p class="dashboard-analytics-subtitle">' +
@@ -1018,8 +1054,8 @@
     setText('insightsObservedFunnel', funnelHtml(data.observedFunnel));
     setText('insightsOrdersFunnel', funnelHtml(data.observedFunnel));
     setText('insightsCartAbandonment', cartAbandonmentHtml(data.observedFunnel));
-    setText('insightsPeakDays', namedTable(peakDays(data.rows).slice(0, 7), 'Day'));
-    setText('insightsHours', namedTable(peakHours(data.hours, 6), 'Hour'));
+    setText('insightsPeakDays', peakExpandTable(peakDayRows(data).slice(0, 7), 'Day'));
+    setText('insightsHours', peakExpandTable(peakHours(data.hours, 6), 'Hour'));
     var fresh = Number(data.newVisits) || 0;
     setText('insightsReturning', returning || fresh
       ? count(fresh) + ' new visits and ' + count(returning) + ' returning visits.'
@@ -1227,7 +1263,26 @@
       if (out.some(function (item) { return placeKey(item.name) === key; })) return;
       out.push({ name: name, slug: '', visits: Number(row.count) || 0, views: views[key] || 0 });
     });
+    var untagged = 0;
+    (menuDishes || []).forEach(function (dish) {
+      (dish.items || []).forEach(function (item) {
+        if (item && item.name === 'Location not recorded') untagged += Number(item.count) || 0;
+      });
+    });
+    if (untagged) out.push({ name: 'Location not recorded', slug: '', visits: 0, views: untagged });
     return out;
+  }
+
+  function orderCustomerKey(order) {
+    var phone = String((order && order.customer_phone) || '').replace(/\D/g, '');
+    if (phone) return 'p:' + phone;
+    var email = String((order && order.customer_email) || '').trim().toLowerCase();
+    if (email) return 'e:' + email;
+    var id = Number(order && order.customer_user_id) || 0;
+    if (id) return 'u:' + id;
+    var name = String((order && order.customer_name) || '').trim().toLowerCase();
+    if (name) return 'n:' + name;
+    return '';
   }
 
   function restaurantName(slug) {
@@ -1271,7 +1326,10 @@
           cancelled: 0,
           paid: 0,
           ready: 0,
-          openValue: 0
+          openValue: 0,
+          completed: 0,
+          completedValue: 0,
+          customers: {}
         };
       }
       return groups[key];
@@ -1288,10 +1346,23 @@
         group.open += 1;
         group.openValue += total;
       } else if (status === 'cancelled') group.cancelled += 1;
-      else if (status === 'paid') group.paid += 1;
-      else if (status === 'ready') group.ready += 1;
+      else if (status === 'paid' || status === 'ready') {
+        if (status === 'paid') group.paid += 1;
+        else group.ready += 1;
+        group.completed += 1;
+        group.completedValue += total;
+      }
+      var customer = orderCustomerKey(order);
+      if (customer) group.customers[customer] = (group.customers[customer] || 0) + 1;
     });
-    return Object.keys(groups).map(function (key) { return groups[key]; });
+    return Object.keys(groups).map(function (key) {
+      var group = groups[key];
+      var people = Object.keys(group.customers);
+      group.customerCount = people.length;
+      group.repeatCustomers = people.filter(function (person) { return group.customers[person] > 1; }).length;
+      delete group.customers;
+      return group;
+    });
   }
 
   function attachTickets(rows, tickets) {
@@ -1305,6 +1376,10 @@
       row.cancelled = match ? match.cancelled : 0;
       row.paid = match ? match.paid : 0;
       row.ready = match ? match.ready : 0;
+      row.completed = match ? match.completed : 0;
+      row.completedValue = match ? match.completedValue : 0;
+      row.customerCount = match ? match.customerCount : 0;
+      row.repeatCustomers = match ? match.repeatCustomers : 0;
     });
     (tickets || []).forEach(function (ticket) {
       var known = (rows || []).some(function (row) {
@@ -1319,7 +1394,11 @@
         openValue: ticket.openValue,
         cancelled: ticket.cancelled,
         paid: ticket.paid,
-        ready: ticket.ready
+        ready: ticket.ready,
+        completed: ticket.completed,
+        completedValue: ticket.completedValue,
+        customerCount: ticket.customerCount,
+        repeatCustomers: ticket.repeatCustomers
       });
     });
     return rows;
@@ -1329,11 +1408,22 @@
     if (!rows || !rows.length) {
       return '<p class="dashboard-analytics-subtitle">Restaurant visits show here once guests open a location menu.</p>';
     }
-    var html = '<table class="insights-table"><thead><tr><th>Restaurant</th><th>Visits</th><th>Item views</th><th>Open tickets</th><th>Unconfirmed value</th></tr></thead><tbody>';
+    var html = '<div class="insights-table-scroll"><table class="insights-table"><thead><tr><th>Restaurant</th><th>Visits</th><th>Item views</th><th>Open</th><th>Unconfirmed value</th><th>Completed</th><th>Completed value</th><th>Customers</th></tr></thead><tbody>';
     rows.forEach(function (row) {
-      html += '<tr><td>' + escapeHtml(row.name) + '</td><td>' + escapeHtml(count(row.visits)) + '</td><td>' + escapeHtml(count(row.views)) + '</td><td>' + escapeHtml(count(row.open)) + '</td><td>' + escapeHtml(money(row.openValue || 0, 'TTD')) + '</td></tr>';
+      html += '<tr><td>' + escapeHtml(row.name) + '</td><td>' + escapeHtml(count(row.visits)) + '</td><td>' + escapeHtml(count(row.views)) + '</td><td>' + escapeHtml(count(row.open)) + '</td><td>' + escapeHtml(money(row.openValue || 0, 'TTD')) + '</td><td>' + escapeHtml(count(row.completed)) + '</td><td>' + escapeHtml(money(row.completedValue || 0, 'TTD')) + '</td><td>' + escapeHtml(count(row.customerCount)) + '</td></tr>';
     });
-    return html + '</tbody></table>';
+    return html + '</tbody></table></div>';
+  }
+
+  function restaurantRows(data) {
+    var root = shell();
+    var stats = (root && root._orderStats) || {};
+    var rows = behaviourLocations(data, (root && root._menuDishes) || []);
+    return attachTickets(rows, ticketsByRestaurant(stats.locationOrders, stats, data));
+  }
+
+  function restaurantSection() {
+    return '<h3 class="dashboard-notify-subsection-title">By restaurant</h3>' + locationActivityTable(restaurantRows((shell() && shell()._insightsData) || {}));
   }
 
   function orderLocationTable(rows) {
@@ -1348,11 +1438,11 @@
   }
 
   function paintBehaviourLocations(data) {
-    var root = shell();
-    var stats = (root && root._orderStats) || {};
-    var rows = behaviourLocations(data, (root && root._menuDishes) || []);
-    attachTickets(rows, ticketsByRestaurant(stats.locationOrders, stats, data));
-    setText('insightsLocations', locationActivityTable(rows));
+    var html = locationActivityTable(restaurantRows(data));
+    setText('insightsLocations', html);
+    setText('insightsOverviewLocations', html);
+    setText('insightsVisitorLocations', html);
+    setText('insightsMenuLocations', html);
   }
 
   function configuredRestaurants() {
@@ -1449,11 +1539,20 @@
       var open = btn.getAttribute('aria-expanded') === 'true';
       btn.setAttribute('aria-expanded', open ? 'false' : 'true');
       var row = btn.closest('tr');
-      var next = row && row.nextElementSibling;
-      while (next && next.classList.contains('insights-channel-place')) {
-        next.hidden = open;
-        next = next.nextElementSibling;
+      if (row) {
+        var next = row.nextElementSibling;
+        while (next && next.classList.contains('insights-channel-place')) {
+          next.hidden = open;
+          next = next.nextElementSibling;
+        }
+        return;
       }
+      var host = btn.closest('li');
+      if (!host) return;
+      var places = host.querySelectorAll(':scope > .insights-channel-place, :scope > .insights-journey-places, :scope > .insights-report-places');
+      Array.prototype.forEach.call(places, function (place) {
+        place.hidden = open;
+      });
     });
   }
 
@@ -1491,13 +1590,94 @@
     return namedTable(rows, 'Campaign');
   }
 
+  function placeRowsFromNames(rows, total) {
+    var grouped = {};
+    var order = [];
+    function add(name, n) {
+      var label = String(name || '').trim() || 'Location not recorded';
+      if (!grouped[label]) {
+        grouped[label] = 0;
+        order.push(label);
+      }
+      grouped[label] += n;
+    }
+    (rows || []).forEach(function (row) {
+      var label = String((row && row.name) || '');
+      var place = 'Location not recorded';
+      var at = label.lastIndexOf(DISH_PLACE_SEP);
+      if (at > 0) {
+        var right = label.slice(at + DISH_PLACE_SEP.length).trim();
+        if (right) place = right;
+      }
+      add(place, Number(row && row.count) || 0);
+    });
+    var known = order.reduce(function (sum, name) { return sum + grouped[name]; }, 0);
+    var rest = (Number(total) || 0) - known;
+    if (rest > 0) add('Location not recorded', rest);
+    configuredRestaurants().forEach(function (name) {
+      if (!grouped[name]) {
+        grouped[name] = 0;
+        order.unshift(name);
+      }
+    });
+    var recorded = order.filter(function (name) { return name !== 'Location not recorded'; });
+    if (grouped['Location not recorded']) recorded.push('Location not recorded');
+    return recorded.map(function (name) { return { name: name, count: grouped[name] || 0 }; });
+  }
+
+  function dishViewPlaces() {
+    var totals = {};
+    var order = [];
+    function add(name, n) {
+      var label = String(name || '').trim();
+      if (!label) return;
+      if (!totals[label]) {
+        totals[label] = 0;
+        order.push(label);
+      }
+      totals[label] += n;
+    }
+    ((shell() && shell()._menuDishes) || []).forEach(function (dish) {
+      (dish.items || []).forEach(function (item) {
+        add(item.name, Number(item.count) || 0);
+      });
+    });
+    configuredRestaurants().forEach(function (name) {
+      if (!totals[name]) {
+        totals[name] = 0;
+        order.unshift(name);
+      }
+    });
+    var recorded = order.filter(function (name) { return name !== 'Location not recorded'; });
+    if (totals['Location not recorded']) recorded.push('Location not recorded');
+    return recorded.map(function (name) { return { name: name, count: totals[name] || 0 }; });
+  }
+
+  function funnelStepPlaces(step) {
+    var id = String((step && step.id) || '');
+    if (id === 'item_views') return dishViewPlaces();
+    if (id === 'cart_adds' || id === 'order_clicks') return placeRowsFromNames(step.items, step.count);
+    return [];
+  }
+
   function funnelHtml(funnel) {
     if (!funnel || !Array.isArray(funnel.steps) || !funnel.steps.length) {
       return '<p class="dashboard-analytics-subtitle">Funnel steps appear when the menu records item views, cart adds, and order clicks.</p>';
     }
+    bindQrChannelToggle();
     return '<ol class="insights-journey">' + funnel.steps.map(function (step) {
       var rate = step.fromPreviousPct != null ? ' · ' + step.fromPreviousPct + '% of previous' : '';
-      return '<li><span>' + escapeHtml(step.name) + '</span><strong>' + escapeHtml(count(step.count)) + '</strong><small>' + escapeHtml(rate.replace(/^ · /, '') || 'Observed event') + '</small></li>';
+      var note = rate.replace(/^ · /, '') || 'Observed event';
+      var places = funnelStepPlaces(step);
+      var placesHtml = places.length
+        ? '<ul class="insights-journey-places insights-channel-place" hidden>' + places.map(function (place) {
+          return '<li><span>' + escapeHtml(place.name) + '</span><strong>' + escapeHtml(count(place.count)) + '</strong></li>';
+        }).join('') + '</ul>'
+        : '';
+      var label = places.length
+        ? '<button type="button" class="insights-channel-toggle" aria-expanded="false"><i class="fa fa-chevron-right" aria-hidden="true"></i> ' + escapeHtml(step.name) + '</button>'
+        : escapeHtml(step.name);
+      return '<li' + (places.length ? ' class="is-expandable"' : '') + '><span>' + label + '</span><strong>' + escapeHtml(count(step.count)) + '</strong><small>' + escapeHtml(note) + '</small>' + placesHtml + '</li>';
     }).join('') + '</ol>';
   }
 
@@ -1579,7 +1759,8 @@
           title: title,
           image: absoluteAssetUrl(image),
           url: String((item && (item.url || item.link)) || '').trim(),
-          kind: kind || 'promotion'
+          kind: kind || 'promotion',
+          locations: []
         };
       })
       .filter(Boolean);
@@ -1605,11 +1786,13 @@
       promos.forEach(function (promo) {
         var image = firstPromoImage(promo) || itemImage;
         if (!image) return;
+        var place = locationLabelForSlug(item.location_slug);
         out.push({
           title: title,
           image: absoluteAssetUrl(image),
           url: String((item && item.url) || '').trim(),
-          kind: 'item-promotion'
+          kind: 'item-promotion',
+          locations: place ? [place] : []
         });
       });
     });
@@ -1621,8 +1804,15 @@
     var out = [];
     (rows || []).forEach(function (row) {
       var key = normalizePromoKey(row.title) + '|' + row.kind + '|' + row.image;
-      if (!key || seen[key]) return;
-      seen[key] = true;
+      if (!key) return;
+      if (seen[key]) {
+        (row.locations || []).forEach(function (place) {
+          if (place && seen[key].locations.indexOf(place) === -1) seen[key].locations.push(place);
+        });
+        return;
+      }
+      row.locations = (row.locations || []).slice();
+      seen[key] = row;
       out.push(row);
     });
     return out;
@@ -1656,12 +1846,17 @@
           urls.push('/' + encodeURIComponent(slug) + '/promotions/index.json');
         });
         var fetches = urls.map(function (url) {
+          var slugMatch = String(url).match(/^\/([^/]+)\/promotions\//);
+          var slug = slugMatch ? decodeURIComponent(slugMatch[1]) : '';
           return fetch(url, { credentials: 'omit', headers: { Accept: 'application/json' }, cache: 'no-store' })
             .then(function (res) {
               return res.ok ? res.json() : null;
             })
+            .then(function (payload) {
+              return { slug: slug, payload: payload };
+            })
             .catch(function () {
-              return null;
+              return { slug: slug, payload: null };
             });
         });
         fetches.push(
@@ -1680,7 +1875,15 @@
         var catalog = [];
         var i;
         for (i = 0; i < parts.length - 1; i++) {
-          catalog = catalog.concat(promoCatalogFromJson(parts[i], 'promotion'));
+          var part = parts[i] || {};
+          var promos = promoCatalogFromJson(part.payload, 'promotion');
+          var place = locationLabelForSlug(part.slug);
+          if (place) {
+            promos.forEach(function (promo) {
+              promo.locations = [place];
+            });
+          }
+          catalog = catalog.concat(promos);
         }
         if (parts.length) {
           catalog = catalog.concat(menuItemPromotionsFromCatalog(parts[parts.length - 1]));
@@ -1725,6 +1928,7 @@
         image: promo.image,
         url: promo.url,
         kind: promo.kind,
+        locations: promo.locations || [],
         impressions: stats.impressions,
         clicks: stats.clicks,
         clickRate: stats.clickRate
@@ -1802,6 +2006,9 @@
         '<h4 class="insights-promo-title">' +
         escapeHtml(row.title) +
         '</h4>' +
+        ((row.locations && row.locations.length)
+          ? '<p class="insights-promo-places">' + escapeHtml(row.locations.join(' · ')) + '</p>'
+          : '') +
         '<dl class="insights-promo-stats">' +
         '<div><dt>Impressions</dt><dd>' +
         escapeHtml(count(row.impressions)) +
@@ -1892,6 +2099,32 @@
       '</h3>' +
       body +
       '</section>'
+    );
+  }
+
+  function reportExpandList(rows) {
+    if (!rows || !rows.length) return '';
+    bindQrChannelToggle();
+    return (
+      '<ul class="insights-report-list">' +
+      rows.map(function (row) {
+        var items = row.items || [];
+        if (!items.length) {
+          return '<li><span>' + escapeHtml(row.name) + '</span><strong>' + escapeHtml(row.value) + '</strong></li>';
+        }
+        return (
+          '<li class="is-expandable"><span class="insights-report-main"><button type="button" class="insights-channel-toggle" aria-expanded="false"><i class="fa fa-chevron-right" aria-hidden="true"></i> ' +
+          escapeHtml(row.name) +
+          '</button><strong>' +
+          escapeHtml(row.value) +
+          '</strong></span><ul class="insights-report-places insights-channel-place" hidden>' +
+          items.map(function (item) {
+            return '<li><span>' + escapeHtml(item.name) + '</span><strong>' + escapeHtml(count(item.count)) + '</strong></li>';
+          }).join('') +
+          '</ul></li>'
+        );
+      }).join('') +
+      '</ul>'
     );
   }
 
@@ -2381,11 +2614,11 @@
     var regions = (data.regions || []).slice(0, 4).map(function (row) {
       return [row.name, count(row.count)];
     });
-    var peaks = peakDays(data.rows || []).slice(0, 5).map(function (row) {
-      return [row.name, count(row.count)];
+    var peaks = peakDayRows(data).slice(0, 5).map(function (row) {
+      return { name: row.name, value: count(row.count), items: row.items || [] };
     });
     var hours = peakHours(data.hours, 5).map(function (row) {
-      return [row.name, count(row.count)];
+      return { name: row.name, value: count(row.count), items: row.items || [] };
     });
     var countries = focusCountries(data.countries) || [];
     var headlineBits = reportHeadlineBits(data);
@@ -2403,6 +2636,7 @@
       '</header>';
 
     html += reportSection('Headline metrics', metricCards(headlineBits));
+    html += reportSection('By restaurant', locationActivityTable(restaurantRows(data)));
 
     html += reportSection(
       'Audience',
@@ -2429,18 +2663,27 @@
           : '')
     );
 
+    var chosenPlaces = ((data.locations || []).map(function (row) {
+      return { name: row.name, count: Number(row.count) || 0 };
+    }));
+    if (!chosenPlaces.length) {
+      chosenPlaces = configuredRestaurants().map(function (name) { return { name: name, count: 0 }; });
+    }
+    var chosenTotal = (data.locations || []).reduce(function (sum, row) {
+      return sum + (Number(row.count) || 0);
+    }, 0);
     html += reportSection(
       'Menu interest',
-      reportList([
-        ['Menu views', count(data.pageViews)],
-        ['Menu item views', count(data.menuItemViews)],
-        ['Searches', count(searchCount(data))],
-        ['Locations chosen', count((data.locations || []).reduce(function (sum, row) {
-          return sum + (Number(row.count) || 0);
-        }, 0))]
+      reportExpandList([
+        { name: 'Menu views', value: count(data.pageViews) },
+        { name: 'Menu item views', value: count(data.menuItemViews), items: dishViewPlaces() },
+        { name: 'Searches', value: count(searchCount(data)) },
+        { name: 'Locations chosen', value: count(chosenTotal), items: chosenPlaces }
       ]) +
-        (dishes.length
-          ? '<h4 class="insights-report-subtitle">Top dishes</h4>' + reportList(dishes)
+        (menuDishes.length
+          ? '<h4 class="insights-report-subtitle">Top dishes</h4>' + reportExpandList(menuDishes.slice(0, 5).map(function (row) {
+            return { name: row.name, value: count(row.count), items: row.items || [] };
+          }))
           : '<p class="dashboard-analytics-subtitle">No clean dish names in this period yet.</p>')
     );
 
@@ -2453,8 +2696,8 @@
     );
 
     var peakBody =
-      (peaks.length ? '<h4 class="insights-report-subtitle">Busiest days</h4>' + reportList(peaks) : '') +
-      (hours.length ? '<h4 class="insights-report-subtitle">Busiest hours</h4>' + reportList(hours) : '');
+      (peaks.length ? '<h4 class="insights-report-subtitle">Busiest days</h4>' + reportExpandList(peaks) : '') +
+      (hours.length ? '<h4 class="insights-report-subtitle">Busiest hours</h4>' + reportExpandList(hours) : '');
     html += reportSection(
       'Peak times',
       peakBody ||
@@ -3138,13 +3381,13 @@
       var orderStats = (shell() && shell()._orderStats) || {};
       var places = behaviourLocations(data, (shell() && shell()._menuDishes) || []);
       attachTickets(places, ticketsByRestaurant(orderStats.locationOrders, orderStats, data));
-      add(['Restaurant', 'Visits', 'Item views', 'Open tickets', 'Unconfirmed value']);
+      add(['Restaurant', 'Visits', 'Item views', 'Open tickets', 'Unconfirmed value', 'Completed', 'Completed value', 'Customers']);
       if (!places.length) {
-        add(['None recorded', '', '', '', '']);
+        add(['None recorded', '', '', '', '', '', '', '']);
         return;
       }
       places.forEach(function (row) {
-        add([row.name, row.visits, row.views, row.open || 0, row.openValue || 0]);
+        add([row.name, row.visits, row.views, row.open || 0, row.openValue || 0, row.completed || 0, row.completedValue || 0, row.customerCount || 0]);
       });
     })();
 
