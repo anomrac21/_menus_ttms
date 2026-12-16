@@ -13,11 +13,24 @@
     {{- end }}
   </div>
   {{- end }}
-  <div class="dashboard-orders-hub-tabs dashboard-analytics-period-tabs" id="dashboardNotifyPeriodTabs" role="tablist" aria-label="Notification period">
-    <button type="button" class="dashboard-orders-hub-tab" role="tab" id="dashboardNotifyPeriod-1" data-notify-days="1" aria-selected="false">1 day</button>
-    <button type="button" class="dashboard-orders-hub-tab" role="tab" id="dashboardNotifyPeriod-7" data-notify-days="7" aria-selected="false">7 days</button>
-    <button type="button" class="dashboard-orders-hub-tab is-active" role="tab" id="dashboardNotifyPeriod-30" data-notify-days="30" aria-selected="true">30 days</button>
-    <button type="button" class="dashboard-orders-hub-tab" role="tab" id="dashboardNotifyPeriod-90" data-notify-days="90" aria-selected="false">90 days</button>
+  <div class="dashboard-analytics-range-bar">
+    <div class="dashboard-orders-hub-tabs dashboard-analytics-period-tabs" id="dashboardNotifyPeriodTabs" role="tablist" aria-label="Notification period">
+      <button type="button" class="dashboard-orders-hub-tab" role="tab" id="dashboardNotifyPeriod-1" data-notify-days="1" aria-selected="false">1 day</button>
+      <button type="button" class="dashboard-orders-hub-tab" role="tab" id="dashboardNotifyPeriod-7" data-notify-days="7" aria-selected="false">7 days</button>
+      <button type="button" class="dashboard-orders-hub-tab is-active" role="tab" id="dashboardNotifyPeriod-30" data-notify-days="30" aria-selected="true">30 days</button>
+      <button type="button" class="dashboard-orders-hub-tab" role="tab" id="dashboardNotifyPeriod-90" data-notify-days="90" aria-selected="false">90 days</button>
+      <button type="button" class="dashboard-orders-hub-tab" role="tab" id="dashboardNotifyPeriod-custom" data-notify-days="custom" aria-selected="false">Custom</button>
+    </div>
+    <form class="dashboard-analytics-range" id="dashboardNotifyRange">
+      <label class="dashboard-analytics-range-field">From
+        <input type="date" name="from" id="dashboardNotifyFrom" autocomplete="off">
+      </label>
+      <label class="dashboard-analytics-range-field">To
+        <input type="date" name="to" id="dashboardNotifyTo" autocomplete="off">
+      </label>
+      <button type="submit" class="dashboard-analytics-range-apply">Apply</button>
+      <p class="dashboard-analytics-range-error" id="dashboardNotifyRangeError" hidden></p>
+    </form>
   </div>
   <p id="dashboardNotifyOverviewLoading" class="dashboard-notify-overview-loading" hidden role="status" aria-live="polite">
     <i class="fa fa-spinner fa-spin" aria-hidden="true"></i>

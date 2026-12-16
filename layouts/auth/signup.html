@@ -3,13 +3,13 @@
 <head>
   {{ partial "head.html" . }}
   {{ partial "dashboard/theme-boot.html" . }}
-  <link rel="stylesheet" href="/css/auth.css">
+  <link rel="stylesheet" href="{{ partial "head/asset-url.html" "/css/auth.css" }}">
 </head>
 <body>
   <div class="auth-container">
     <div class="auth-card">
       <div class="auth-header">
-        <img src="{{ site.BaseURL }}branding/ttmenus.gif" alt="TTMenus Logo" class="auth-logo ttms-logo-mono">
+        <img src="https://www.ttmenus.com/branding/ttmenus.gif" alt="TTMenus" class="auth-logo ttms-logo-mono ttms-logo-mono--on-light">
         <h1 class="auth-title">Access Restricted</h1>
         <p class="auth-subtitle">User registration is managed by administrators</p>
       </div>
@@ -36,7 +36,7 @@
   <div class="auth-container">
     <div class="auth-card">
       <div class="auth-header">
-        <img src="{{ site.BaseURL }}branding/ttmenus.gif" alt="TTMenus Logo" class="auth-logo ttms-logo-mono">
+        <img src="https://www.ttmenus.com/branding/ttmenus.gif" alt="TTMenus" class="auth-logo ttms-logo-mono ttms-logo-mono--on-light">
         <h1 class="auth-title">Create Account</h1>
         <p class="auth-subtitle">Join TTMenus to manage your digital menus</p>
       </div>

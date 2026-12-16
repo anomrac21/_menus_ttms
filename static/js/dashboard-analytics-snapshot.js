@@ -112,6 +112,20 @@
     return !!(period && period.from && period.to);
   }
 
+  var ANALYTICS_PRESET_DAYS = [1, 7, 30, 90];
+
+  function presetDaysForPeriod(period) {
+    period = normalizePeriod(period);
+    if (!isCustomPeriod(period)) {
+      return ANALYTICS_PRESET_DAYS.indexOf(period.days) >= 0 ? period.days : 0;
+    }
+    for (var i = 0; i < ANALYTICS_PRESET_DAYS.length; i++) {
+      var rolling = rollingPeriodDates(ANALYTICS_PRESET_DAYS[i]);
+      if (rolling.from === period.from && rolling.to === period.to) return ANALYTICS_PRESET_DAYS[i];
+    }
+    return 0;
+  }
+
   function periodQuery(input) {
     var period = normalizePeriod(input);
     if (isCustomPeriod(period)) {
@@ -956,7 +970,8 @@
       var exported = global.InsightsPlatform && typeof InsightsPlatform.exportCsv === 'function' && InsightsPlatform.exportCsv();
       if (exported) return;
       var noteEl = document.getElementById('dashboardAnalyticsNote');
-      setAnalyticsNoteState(noteEl, 'warn', 'Load a date range before exporting.');
+      var matched = presetDaysForPeriod({ from: fromEl.value, to: toEl.value });
+      loadAnalyticsPage(matched ? { days: matched } : { from: fromEl.value, to: toEl.value });
     });
   }
 
@@ -994,6 +1009,25 @@
     if (rounded < 0) el.classList.add('is-down');
   }
 
+  function isGuestSearchLabel(name) {
+    var label = String(name || '').replace(/\s+/g, ' ').trim();
+    if (!label || /^unknown ad$/i.test(label)) return false;
+    if (label.length > 40) return false;
+    if (/[?·×#]/.test(label)) return false;
+    if (/\b(ttd|onboarding|unknown ad|finding drivers|logo and menu|menu-reels)\b/i.test(label)) return false;
+    if (/^[a-z0-9]+(?:-[a-z0-9]+){2,}$/i.test(label)) return false;
+    if (!/^[a-z0-9][a-z0-9 '&./+-]*$/i.test(label)) return false;
+    if (label.split(/\s+/).length > 4) return false;
+    return true;
+  }
+
+  function guestSearchRows(data) {
+    var rows = Array.isArray(data && data.searchTerms) ? data.searchTerms : (Array.isArray(data && data.searches) ? data.searches : []);
+    return rows.filter(function (row) {
+      return row && isGuestSearchLabel(row.name || row.term) && (Number(row.count) || 0) > 0;
+    });
+  }
+
   function renderRankList(id, rows, emptyText) {
     var el = document.getElementById(id);
     if (!el) return;
@@ -1014,7 +1048,7 @@
     if (!panel) return;
     panel.hidden = false;
     renderRankList('dashboardAnalyticsDishes', data.dishes, 'No dish views in this period.');
-    renderRankList('dashboardAnalyticsSearches', Array.isArray(data.searchTerms) ? data.searchTerms : (Array.isArray(data.searches) ? data.searches : []), 'No searches in this period.');
+    renderRankList('dashboardAnalyticsSearches', guestSearchRows(data), 'No searches in this period.');
     var contacts = document.getElementById('dashboardAnalyticsContacts');
     if (contacts) {
       contacts.innerHTML =

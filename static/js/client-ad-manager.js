@@ -538,7 +538,7 @@ class ClientAdManager {
       if (!url || slide.dataset.reelsClickBound === '1') return;
       slide.dataset.reelsClickBound = '1';
       slide.addEventListener('click', (e) => {
-        if (e.target.closest('.ad-unmute-btn, .menu-item-actions, .menu-favorite-btn, .ads-reels-slide__title-row')) return;
+        if (e.target.closest('.ad-unmute-btn, .menu-item-actions, .menu-favorite-btn, .ads-reels-slide__title-row, .promo-gallery__nav, .promo-gallery__dot')) return;
         const t = e.target;
         const onMedia =
           (t.tagName === 'IMG' &&
@@ -570,6 +570,75 @@ class ClientAdManager {
     if (track) {
       this.bindReelsSlideClicks(track.querySelectorAll(':scope > .ads-reels-slide'));
     }
+    this.bindPromoGalleries(root || document);
+  }
+
+  bindPromoGalleries(root = document) {
+    const scope = root && root.querySelectorAll ? root : document;
+    scope.querySelectorAll('[data-promo-gallery]').forEach((gallery) => {
+      if (gallery.dataset.promoGalleryBound === '1') return;
+      gallery.dataset.promoGalleryBound = '1';
+      const track = gallery.querySelector('.promo-gallery__track');
+      const slides = gallery.querySelectorAll('.promo-gallery__slide');
+      const dots = gallery.querySelectorAll('.promo-gallery__dot');
+      const count = slides.length;
+      if (!track || count < 2) return;
+      let index = 0;
+      const show = (next) => {
+        index = (next + count) % count;
+        track.style.transform = 'translate3d(' + (-index * 100) + '%, 0, 0)';
+        dots.forEach((dot, i) => {
+          const on = i === index;
+          dot.classList.toggle('is-active', on);
+          dot.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+      };
+      const prev = gallery.querySelector('.promo-gallery__nav--prev');
+      const next = gallery.querySelector('.promo-gallery__nav--next');
+      if (prev) {
+        prev.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          show(index - 1);
+        });
+      }
+      if (next) {
+        next.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          show(index + 1);
+        });
+      }
+      dots.forEach((dot, i) => {
+        dot.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          show(i);
+        });
+      });
+      let startX = null;
+      gallery.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.promo-gallery__nav, .promo-gallery__dot, .menu-item-actions, .menu-favorite-btn')) return;
+        startX = e.clientX;
+      });
+      gallery.addEventListener('pointerup', (e) => {
+        if (startX == null) return;
+        const dx = e.clientX - startX;
+        startX = null;
+        if (Math.abs(dx) < 36) return;
+        gallery.dataset.promoSwiped = '1';
+        show(index + (dx < 0 ? 1 : -1));
+      });
+      gallery.addEventListener('click', (e) => {
+        if (gallery.dataset.promoSwiped !== '1') return;
+        delete gallery.dataset.promoSwiped;
+        e.preventDefault();
+        e.stopPropagation();
+      }, true);
+      gallery.addEventListener('pointercancel', () => {
+        startX = null;
+      });
+    });
   }
 
   async populateAds(forceRepopulate = false) {

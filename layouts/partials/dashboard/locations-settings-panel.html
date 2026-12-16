@@ -94,9 +94,29 @@
             </div>
           </div>
         </div>
-        <div class="dashboard-settings-location-card-actions">
-          <button type="button" class="btn-dash btn-dash-secondary btn-settings-location-edit" data-index="{{ $index }}"><i class="fa fa-pencil" aria-hidden="true"></i> Edit</button>
-          <button type="button" class="btn-dash btn-dash-secondary btn-settings-location-delete" data-index="{{ $index }}" aria-label="Remove location"><i class="fa fa-trash" aria-hidden="true"></i></button>
+        {{- $locSlug := $location.slug | default "" -}}
+        {{- $locMulti := site.Params.menu.multiLocationMenus | default false -}}
+        {{- $locBase := strings.TrimSuffix "/" site.BaseURL -}}
+        {{- $locPath := "/" -}}
+        {{- if and $locMulti $locSlug -}}
+          {{- $locPath = printf "/%s/" $locSlug -}}
+        {{- end -}}
+        {{- $locQrURL := printf "%s%s?utm_source=qr&utm_medium=qr" $locBase $locPath -}}
+        {{- with $locSlug -}}
+          {{- $locQrURL = printf "%s&utm_content=%s" $locQrURL (urlquery .) -}}
+        {{- end -}}
+        <div class="dashboard-settings-location-side">
+          <div class="dashboard-settings-location-card-actions">
+            <button type="button" class="btn-dash btn-dash-secondary btn-settings-location-edit" data-index="{{ $index }}"><i class="fa fa-pencil" aria-hidden="true"></i> Edit</button>
+            <button type="button" class="btn-dash btn-dash-secondary btn-settings-location-delete" data-index="{{ $index }}" aria-label="Remove location"><i class="fa fa-trash" aria-hidden="true"></i></button>
+          </div>
+          <div class="dashboard-settings-location-qr">
+            <img class="dashboard-settings-location-qr-img" alt="QR code for {{ default $location.address $location.city }}" width="104" height="104" data-location-qr-url="{{ $locQrURL }}">
+            <a class="dashboard-settings-location-qr-url" href="{{ $locQrURL }}">{{ $locQrURL }}</a>
+            <button type="button" class="btn-dash btn-dash-secondary btn-settings-location-qr-download" data-index="{{ $index }}" data-location-qr-url="{{ $locQrURL }}" data-location-qr-name="{{ $locSlug | default (default "location" $location.city) }}">
+              <i class="fa fa-download" aria-hidden="true"></i> Download
+            </button>
+          </div>
         </div>
       </article>
       {{- end -}}

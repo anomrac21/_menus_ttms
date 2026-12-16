@@ -468,8 +468,10 @@
 
   var overviewBundleCache = null;
   var overviewBundlePromise = null;
-  var overviewBundleDays = 0;
+  var overviewBundleKey = '';
   var notifyPeriodRequest = 0;
+  var notifyPeriod = { days: 30 };
+  var NOTIFY_PRESET_DAYS = [1, 7, 30, 90];
 
   function invalidateOverviewBundle() {
     overviewBundleCache = null;
@@ -481,31 +483,146 @@
     return n === 1 ? '1 day' : n + ' days';
   }
 
-  function selectedNotifyDays() {
-    var active = document.querySelector('#dashboardNotifyPeriodTabs [data-notify-days][aria-selected="true"]');
-    var days = active ? parseInt(active.getAttribute('data-notify-days'), 10) : 30;
-    return days > 0 ? days : 30;
+  function notifyTodayISO() {
+    var d = new Date();
+    var m = String(d.getMonth() + 1).padStart(2, '0');
+    var day = String(d.getDate()).padStart(2, '0');
+    return d.getFullYear() + '-' + m + '-' + day;
   }
 
-  function applyNotifyPeriod(days) {
+  function notifyShiftISO(iso, deltaDays) {
+    var d = new Date(iso + 'T12:00:00');
+    d.setDate(d.getDate() + deltaDays);
+    var m = String(d.getMonth() + 1).padStart(2, '0');
+    var day = String(d.getDate()).padStart(2, '0');
+    return d.getFullYear() + '-' + m + '-' + day;
+  }
+
+  function notifyRollingDates(days) {
+    var to = notifyTodayISO();
+    return { from: notifyShiftISO(to, -days), to: to };
+  }
+
+  function notifyInclusiveDays(from, to) {
+    var start = new Date(from + 'T12:00:00');
+    var end = new Date(to + 'T12:00:00');
+    return Math.round((end - start) / 86400000) + 1;
+  }
+
+  function presetDaysForNotify(period) {
+    if (!period) return 0;
+    if (period.days && NOTIFY_PRESET_DAYS.indexOf(period.days) >= 0 && !period.from) return period.days;
+    if (!period.from || !period.to) return period.days && NOTIFY_PRESET_DAYS.indexOf(period.days) >= 0 ? period.days : 0;
+    for (var i = 0; i < NOTIFY_PRESET_DAYS.length; i++) {
+      var rolling = notifyRollingDates(NOTIFY_PRESET_DAYS[i]);
+      if (rolling.from === period.from && rolling.to === period.to) return NOTIFY_PRESET_DAYS[i];
+    }
+    return 0;
+  }
+
+  function selectedNotifyPeriod() {
+    return notifyPeriod && (notifyPeriod.days || (notifyPeriod.from && notifyPeriod.to))
+      ? notifyPeriod
+      : { days: 30 };
+  }
+
+  function selectedNotifyDays() {
+    var period = selectedNotifyPeriod();
+    if (period.days) return period.days;
+    var span = notifyInclusiveDays(period.from, period.to);
+    return span > 1 ? span - 1 : 1;
+  }
+
+  function notifyPeriodKey(period) {
+    period = period || selectedNotifyPeriod();
+    if (period.from && period.to && !period.days) return period.from + ':' + period.to;
+    return 'd:' + (period.days || 30);
+  }
+
+  function notifyPeriodQuery(period) {
+    period = period || selectedNotifyPeriod();
+    if (period.days) return '&days=' + encodeURIComponent(String(period.days));
+    var lookback = notifyInclusiveDays(period.from, period.to) - 1;
+    if (lookback < 1) lookback = 1;
+    if (lookback > 90) lookback = 90;
+    if (period.to === notifyTodayISO()) {
+      return '&days=' + encodeURIComponent(String(lookback));
+    }
+    return (
+      '&from=' +
+      encodeURIComponent(period.from) +
+      '&to=' +
+      encodeURIComponent(period.to) +
+      '&days=' +
+      encodeURIComponent(String(lookback))
+    );
+  }
+
+  function notifyPeriodLabel(period) {
+    period = period || selectedNotifyPeriod();
+    var matched = presetDaysForNotify(period);
+    if (matched) return 'Last ' + periodDaysLabel(matched);
+    if (period.from && period.to) return formatShortDate(period.from) + ' – ' + formatShortDate(period.to);
+    return 'Last ' + periodDaysLabel(period.days || 30);
+  }
+
+  function syncNotifyRangeInputs(period) {
+    var fromEl = document.getElementById('dashboardNotifyFrom');
+    var toEl = document.getElementById('dashboardNotifyTo');
+    if (!fromEl || !toEl) return;
+    var dates = period && period.from && period.to ? period : notifyRollingDates((period && period.days) || 30);
+    fromEl.value = dates.from;
+    toEl.value = dates.to;
+  }
+
+  function setNotifyRangeError(message) {
+    var el = document.getElementById('dashboardNotifyRangeError');
+    if (!el) return;
+    el.textContent = message || '';
+    el.hidden = !message;
+  }
+
+  function validateNotifyRange(from, to) {
+    if (!from || !to) return 'Choose a start and end date.';
+    if (from > to) return 'Start date must be on or before the end date.';
+    var today = notifyTodayISO();
+    if (to > today) return 'End date cannot be in the future.';
+    var span = notifyInclusiveDays(from, to);
+    if (span < 1 || span > 90) return 'Choose a range of 1 to 90 days.';
+    return '';
+  }
+
+  function applyNotifyPeriod(period) {
+    if (typeof period === 'number') period = { days: period };
+    notifyPeriod = period && (period.days || (period.from && period.to)) ? period : { days: 30 };
+    var matched = presetDaysForNotify(notifyPeriod);
     var heading = document.getElementById('notify-trends-heading');
-    if (heading) heading.textContent = 'Last ' + periodDaysLabel(days);
+    if (heading) heading.textContent = notifyPeriodLabel(notifyPeriod);
     document.querySelectorAll('.dashboard-notify-period-label').forEach(function (el) {
       var base = el.getAttribute('data-label') || 'Metric';
-      el.textContent = base + ' (' + days + 'd)';
+      el.textContent = matched ? base + ' (' + matched + 'd)' : base;
     });
     document.querySelectorAll('#dashboardNotifyPeriodTabs [data-notify-days]').forEach(function (tab) {
-      var on = String(tab.getAttribute('data-notify-days')) === String(days);
+      var value = tab.getAttribute('data-notify-days');
+      var on = matched ? value === String(matched) : value === 'custom';
       tab.classList.toggle('is-active', on);
       tab.setAttribute('aria-selected', on ? 'true' : 'false');
     });
+    syncNotifyRangeInputs(notifyPeriod);
     var chart = document.getElementById('dashboardNotifyTrendChart');
     if (chart && !chart.querySelector('svg')) {
-      chart.setAttribute(
-        'aria-label',
-        'Notification activity chart for the last ' + periodDaysLabel(days)
-      );
+      chart.setAttribute('aria-label', 'Notification activity chart for ' + notifyPeriodLabel(notifyPeriod));
     }
+  }
+
+  function reloadNotifyPeriod(period) {
+    applyNotifyPeriod(period);
+    var requestId = ++notifyPeriodRequest;
+    invalidateOverviewBundle();
+    loadMetrics(requestId).catch(function () {});
+    loadEngagementTrends(requestId).catch(function () {
+      renderNotifyTrendChart([]);
+    });
   }
 
   function bindNotifyPeriodTabs() {
@@ -515,32 +632,60 @@
     list.addEventListener('click', function (event) {
       var btn = event.target.closest('[data-notify-days]');
       if (!btn || !list.contains(btn)) return;
+      if (btn.getAttribute('data-notify-days') === 'custom') {
+        document.querySelectorAll('#dashboardNotifyPeriodTabs [data-notify-days]').forEach(function (tab) {
+          var on = tab === btn;
+          tab.classList.toggle('is-active', on);
+          tab.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        var fromEl = document.getElementById('dashboardNotifyFrom');
+        if (fromEl) fromEl.focus();
+        return;
+      }
       var days = parseInt(btn.getAttribute('data-notify-days'), 10);
       if (!days || btn.getAttribute('aria-selected') === 'true') return;
-      applyNotifyPeriod(days);
-      var requestId = ++notifyPeriodRequest;
-      invalidateOverviewBundle();
-      loadMetrics(requestId).catch(function () {});
-      loadEngagementTrends(requestId).catch(function () {
-        renderNotifyTrendChart([]);
-      });
+      setNotifyRangeError('');
+      reloadNotifyPeriod({ days: days });
+    });
+  }
+
+  function bindNotifyRange() {
+    var form = document.getElementById('dashboardNotifyRange');
+    if (!form || form.getAttribute('data-bound') === '1') return;
+    form.setAttribute('data-bound', '1');
+    var today = notifyTodayISO();
+    var fromEl = document.getElementById('dashboardNotifyFrom');
+    var toEl = document.getElementById('dashboardNotifyTo');
+    if (fromEl) fromEl.max = today;
+    if (toEl) toEl.max = today;
+    syncNotifyRangeInputs(selectedNotifyPeriod());
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var from = fromEl ? fromEl.value : '';
+      var to = toEl ? toEl.value : '';
+      var error = validateNotifyRange(from, to);
+      setNotifyRangeError(error);
+      if (error) return;
+      var matched = presetDaysForNotify({ from: from, to: to });
+      reloadNotifyPeriod(matched ? { days: matched } : { from: from, to: to });
     });
   }
 
   /** Overview metrics first; trends load separately so the spinner cannot block cards. */
   function fetchOverviewBundle(options) {
     options = options || {};
-    var days = options.days || selectedNotifyDays();
-    if (options.force || overviewBundleDays !== days) invalidateOverviewBundle();
-    if (overviewBundleCache && overviewBundleDays === days) return Promise.resolve(overviewBundleCache);
-    if (overviewBundlePromise && overviewBundleDays === days) return overviewBundlePromise;
+    var period = options.period || (options.days ? { days: options.days } : selectedNotifyPeriod());
+    var key = notifyPeriodKey(period);
+    if (options.force || overviewBundleKey !== key) invalidateOverviewBundle();
+    if (overviewBundleCache && overviewBundleKey === key) return Promise.resolve(overviewBundleCache);
+    if (overviewBundlePromise && overviewBundleKey === key) return overviewBundlePromise;
 
     var domain = getClientDomain();
-    var q = '?client_domain=' + encodeURIComponent(domain) + '&days=' + encodeURIComponent(String(days));
+    var q = '?client_domain=' + encodeURIComponent(domain) + notifyPeriodQuery(period);
     var headers = authHeaders();
     var emptyTrends = { data: [] };
-    var requestDays = days;
-    overviewBundleDays = days;
+    var requestKey = key;
+    overviewBundleKey = key;
 
     overviewBundlePromise = notifyFetch('/analytics/overview' + q, { headers: headers, timeoutMs: 20000 })
       .then(function (overview) {
@@ -549,11 +694,11 @@
           subTrends: emptyTrends,
           engagement: emptyTrends,
         };
-        if (overviewBundleDays === requestDays) overviewBundleCache = bundle;
+        if (overviewBundleKey === requestKey) overviewBundleCache = bundle;
         return bundle;
       })
       .finally(function () {
-        if (overviewBundleDays === requestDays) overviewBundlePromise = null;
+        if (overviewBundleKey === requestKey) overviewBundlePromise = null;
       });
 
     return overviewBundlePromise;
@@ -629,10 +774,10 @@
 
   async function loadMetrics(requestId) {
     if (requestId == null) requestId = notifyPeriodRequest;
-    var days = selectedNotifyDays();
+    var period = selectedNotifyPeriod();
     setMetricsLoading(true);
     try {
-      var bundle = await fetchOverviewBundle({ days: days });
+      var bundle = await fetchOverviewBundle({ period: period });
       if (requestId !== notifyPeriodRequest) return;
       setMetricsLoading(false);
       applyOverviewMetrics(bundle).catch(function () {});
@@ -767,13 +912,12 @@
             return 'bars';
           })();
     var typeLabel = DTC && DTC.typeLabel ? DTC.typeLabel(chartType) : chartType;
-    var days = selectedNotifyDays();
     var aria =
       'Notification ' +
       typeLabel +
-      ' chart for the last ' +
-      days +
-      ' days with daily sends, delivery outcomes, and subscriber changes';
+      ' chart for ' +
+      notifyPeriodLabel() +
+      ' with daily sends, delivery outcomes, and subscriber changes';
 
     if (DTC && typeof DTC.render === 'function') {
       DTC.applyTypeTabs(document.getElementById('dashboardNotifyChartTypeTabs'), chartType);
@@ -815,11 +959,12 @@
 
   async function loadEngagementTrends(requestId) {
     if (requestId == null) requestId = notifyPeriodRequest;
-    var days = selectedNotifyDays();
+    var period = selectedNotifyPeriod();
+    var periodKey = notifyPeriodKey(period);
     setTrendsLoading(true);
     try {
       var domain = getClientDomain();
-      var q = '?client_domain=' + encodeURIComponent(domain) + '&days=' + encodeURIComponent(String(days));
+      var q = '?client_domain=' + encodeURIComponent(domain) + notifyPeriodQuery(period);
       var headers = authHeaders();
       var results = await Promise.all([
         notifyFetch('/analytics/engagement-trends' + q, { headers: headers, timeoutMs: 20000 }).catch(
@@ -834,7 +979,7 @@
         ),
       ]);
       if (requestId !== notifyPeriodRequest) return;
-      if (overviewBundleCache && overviewBundleDays === days) {
+      if (overviewBundleCache && overviewBundleKey === periodKey) {
         overviewBundleCache.engagement = results[0];
         overviewBundleCache.subTrends = results[1];
         applyOverviewMetrics(overviewBundleCache).catch(function () {});
@@ -1473,7 +1618,8 @@
     if (!onOverview) return;
 
     bindNotifyPeriodTabs();
-    applyNotifyPeriod(selectedNotifyDays());
+    bindNotifyRange();
+    applyNotifyPeriod(selectedNotifyPeriod());
     var requestId = ++notifyPeriodRequest;
 
     loadMetrics(requestId).catch(function (err) {

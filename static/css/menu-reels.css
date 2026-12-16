@@ -25,8 +25,8 @@ html.menu-nav-smooth {
     overflow-y: auto;
     /* Root smooth-scroll restarts every correction and the frame never settles. */
     scroll-behavior: auto !important;
-    /* Fling stays free (scroll-snap-stop: normal). The browser eases onto a dish only after scrolling stops. */
-    scroll-snap-type: y mandatory;
+    /* Mandatory snap yanks the page onto a slide whenever layout settles. */
+    scroll-snap-type: none;
     scroll-padding-top: var(--ttms-header-height, 5em);
     -webkit-overflow-scrolling: touch;
 }
@@ -454,6 +454,9 @@ html.menu-nav-smooth .menu-reels-track {
         max-height: none;
         padding: 0.55rem 0.85rem;
         overflow: hidden;
+        width: 100%;
+        max-width: 24rem;
+        justify-self: center;
     }
 
     html[data-menu-layout="list"] #menu-reels-track .menu-item-card.menu-reels-slide .menu-item-image-link,
@@ -568,13 +571,16 @@ html.menu-nav-smooth .menu-reels-track {
         flex-shrink: 0;
     }
 
-/* Grid mode tiles these category bars. List mode keeps the same bars stacked. */
+/* Desktop grid uses the same card width as the phone grid, with section bars still full width. */
 @media (min-width: 769px) {
+    html[data-menu-layout="grid"] #menu-reels-track,
+    #menu-reels-track[data-menu-layout="grid"] {
+        grid-template-columns: repeat(auto-fill, minmax(11.75rem, 1fr));
+    }
+
     html[data-menu-layout="grid"] #menu-reels-track .menu-header.menu-reels-slide.is-section-collapsed,
-    html.ttms-contact-collapsed[data-menu-layout="grid"] #menu-reels-track .menu-reels-slide--contact,
-    html.ttms-photos-collapsed[data-menu-layout="grid"] #menu-reels-track .menu-reels-slide--intro,
     html.ttms-promotions-collapsed[data-menu-layout="grid"] #menu-reels-track .menu-header.menu-reels-slide[data-promo-section="1"] {
-        grid-column: auto;
+        grid-column: 1 / -1;
         width: 100%;
         max-width: none;
         margin-inline: 0;
@@ -639,7 +645,9 @@ html.menu-nav-smooth .menu-reels-track {
         scroll-snap-align: start;
         scroll-snap-stop: normal;
     }
+}
 
+/* Grid cards keep the phone layout at every width: title across the top, small thumb, price beside it. */
     html.menu-nav-smooth[data-menu-layout="grid"] #menu-reels-track .menu-item-card.menu-reels-slide {
         display: grid;
         grid-template-columns: 3.5rem minmax(0, 1fr);
@@ -840,6 +848,7 @@ html.menu-nav-smooth .menu-reels-track {
         content: none;
     }
 
+@media (max-width: 768px) {
     html.menu-nav-smooth[data-menu-layout="list"] #menu-reels-track .menu-header.menu-reels-slide,
     html.menu-nav-smooth[data-menu-layout="list"] #menu-reels-track .menu-reels-slide--contact {
         grid-column: 1 / -1;
@@ -849,25 +858,26 @@ html.menu-nav-smooth .menu-reels-track {
         justify-self: stretch;
         border-radius: 0;
     }
+}
 
-    html[data-menu-layout="list"] #menu-reels-track .menu-item-card.menu-reels-slide .menu-item-title-row {
-        grid-column: 1 / -1;
-        grid-row: 1;
-        width: 100%;
-    }
+/* List cards keep the phone row order at every width: title on its own line, thumb under it. */
+html[data-menu-layout="list"] #menu-reels-track .menu-item-card.menu-reels-slide .menu-item-title-row {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    width: 100%;
+}
 
-    html[data-menu-layout="list"] #menu-reels-track .menu-item-card.menu-reels-slide .menu-item-image-link,
-    html[data-menu-layout="list"] #menu-reels-track .menu-item-card.menu-reels-slide .menu-item-smash-pass {
-        grid-row: 2 / span 2;
-    }
+html[data-menu-layout="list"] #menu-reels-track .menu-item-card.menu-reels-slide .menu-item-image-link,
+html[data-menu-layout="list"] #menu-reels-track .menu-item-card.menu-reels-slide .menu-item-smash-pass {
+    grid-row: 2 / span 2;
+}
 
-    html[data-menu-layout="list"] #menu-reels-track .menu-item-card.menu-reels-slide > .menu-item-rating-bar {
-        grid-row: 2;
-    }
+html[data-menu-layout="list"] #menu-reels-track .menu-item-card.menu-reels-slide > .menu-item-rating-bar {
+    grid-row: 2;
+}
 
-    html[data-menu-layout="list"] #menu-reels-track .menu-item-card.menu-reels-slide .menu-item-row-top {
-        grid-row: 3;
-    }
+html[data-menu-layout="list"] #menu-reels-track .menu-item-card.menu-reels-slide .menu-item-row-top {
+    grid-row: 3;
 }
 
 /* List and grid change the dishes. Promotions and sponsored ads stay the phone reel in both. */
@@ -933,17 +943,20 @@ html[data-menu-layout="grid"] #menu-reels-track .menu-item-card.menu-reels-slide
     }
 
     .menu-layout-switch__choice {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2rem;
+        height: 2rem;
         min-height: 2rem;
         margin: 0;
-        padding: 0.2rem 0.7rem;
+        padding: 0;
         border: 1px solid color-mix(in srgb, var(--scheme-white) 18%, transparent);
         border-radius: 999px;
         background: color-mix(in srgb, var(--scheme-white) 8%, var(--hero-bg-color-1, var(--main-bg)));
         color: var(--hero-text-color, var(--scheme-white));
-        font: inherit;
-        font-size: 0.78rem;
-        font-weight: 700;
-        line-height: 1.2;
+        font-size: 0.85rem;
+        line-height: 1;
         cursor: pointer;
         pointer-events: auto;
     }
@@ -2563,7 +2576,44 @@ body.menu-reels-cart-celebrating .footer-dock__action--cart {
     transform: rotate(-135deg);
     margin-top: 0.28rem;
     flex: 0 0 auto;
-    transition: transform 0.2s ease;
+    transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+/* Open Location and Community Photos: the chevron is a round button. Collapsed chips stay a plain arrow. */
+html:not(.ttms-contact-collapsed) .location-picker__collapse .reel-collapse-btn__chevron,
+html:not(.ttms-photos-collapsed) .menu-reels-intro__collapse .reel-collapse-btn__chevron {
+    position: relative;
+    box-sizing: border-box;
+    width: 2.15rem;
+    height: 2.15rem;
+    margin-top: 0;
+    border: 1.5px solid color-mix(in srgb, var(--accent-color, var(--selected-button-color1, #a92700)) 82%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--hero-bg-color-1, var(--main-bg, #1e2a38)) 86%, var(--scheme-white, #fff));
+    box-shadow:
+        0 1px 0 color-mix(in srgb, var(--scheme-white, #fff) 16%, transparent) inset,
+        0 6px 14px color-mix(in srgb, var(--scheme-black, #000) 28%, transparent);
+    transform: none;
+}
+
+html:not(.ttms-contact-collapsed) .location-picker__collapse .reel-collapse-btn__chevron::after,
+html:not(.ttms-photos-collapsed) .menu-reels-intro__collapse .reel-collapse-btn__chevron::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 54%;
+    width: 0.42rem;
+    height: 0.42rem;
+    border-right: 2px solid var(--accent-color, var(--selected-button-color1, #a92700));
+    border-bottom: 2px solid var(--accent-color, var(--selected-button-color1, #a92700));
+    transform: translate(-50%, -50%) rotate(-135deg);
+}
+
+html:not(.ttms-contact-collapsed) .location-picker__collapse:hover .reel-collapse-btn__chevron,
+html:not(.ttms-photos-collapsed) .menu-reels-intro__collapse:hover .reel-collapse-btn__chevron,
+html:not(.ttms-contact-collapsed) .location-picker__collapse:focus-visible .reel-collapse-btn__chevron,
+html:not(.ttms-photos-collapsed) .menu-reels-intro__collapse:focus-visible .reel-collapse-btn__chevron {
+    background: color-mix(in srgb, var(--accent-color, var(--selected-button-color1, #a92700)) 20%, var(--hero-bg-color-1, #1e2a38));
 }
 
 .location-picker__collapse {
@@ -2630,7 +2680,6 @@ html.ttms-contact-collapsed body.menu-nav-smooth .menu-reels-track .menu-reels-s
     justify-content: center;
 }
 
-html.ttms-contact-collapsed .contactinfobg.menu-reels-slide.menu-reels-slide--contact,
 html.ttms-contact-collapsed .contactinfobg.menu-reels-slide .contactinfo.location-picker,
 html.ttms-contact-collapsed .contactinfobg.menu-reels-slide .contactinfo.location-picker--current {
     height: auto;
@@ -2644,7 +2693,7 @@ html.ttms-contact-collapsed .contactinfobg.menu-reels-slide .contactinfo.locatio
     border: 0;
     box-shadow: none;
     width: 100%;
-    max-width: none;
+    max-width: 100%;
 }
 
 html.ttms-contact-collapsed .location-picker__body {
@@ -2980,6 +3029,16 @@ html.ttms-contact-collapsed .location-picker__change-btn {
     box-shadow: 0 1px 0 color-mix(in srgb, var(--scheme-white) 12%, transparent) inset;
 }
 
+@media (max-width: 768px) {
+    html.ttms-contact-collapsed .location-picker__change-btn {
+        width: 2rem;
+        height: 2rem;
+        padding: 0;
+        gap: 0;
+        font-size: 0;
+    }
+}
+
 html.ttms-promotions-collapsed .menu-header.menu-reels-slide[data-promo-section="1"] > .menu-header__title-row {
     gap: 0.2rem;
     padding: 0;
@@ -2995,12 +3054,45 @@ html.ttms-contact-collapsed .location-picker__collapse .reel-collapse-btn__chevr
 html.ttms-photos-collapsed .menu-reels-intro__collapse .reel-collapse-btn__chevron,
 html.ttms-promotions-collapsed .menu-header__collapse .reel-collapse-btn__chevron,
 .menu-header.is-section-collapsed > .menu-header__collapse .reel-collapse-btn__chevron {
-    width: 0.42rem;
-    height: 0.42rem;
-    margin-top: 0.1rem;
-    color: var(--accent-color, var(--selected-button-color1, #a92700));
-    border-right: 2px solid var(--accent-color, var(--selected-button-color1, #a92700));
-    border-bottom: 2px solid var(--accent-color, var(--selected-button-color1, #a92700));
+    width: 0.62rem;
+    height: 0.62rem;
+    margin-top: 0;
+    color: var(--hero-text-color);
+    border-right: 2px solid var(--hero-text-color);
+    border-bottom: 2px solid var(--hero-text-color);
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+}
+
+html.menu-nav-smooth .menu-header.menu-reels-slide:not(.is-section-collapsed) > .menu-header__collapse {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.45rem;
+    height: 2.45rem;
+    padding: 0;
+    border-radius: 999px;
+    border: 1.5px solid color-mix(in srgb, var(--accent-color, var(--selected-button-color1, #a92700)) 88%, transparent);
+    background: color-mix(in srgb, var(--scheme-white, #fff) 16%, var(--hero-bg-color-1, #1e2a38));
+    box-shadow:
+        0 1px 0 color-mix(in srgb, var(--scheme-white, #fff) 20%, transparent) inset,
+        0 8px 16px color-mix(in srgb, var(--scheme-black, #000) 34%, transparent);
+    color: var(--hero-text-color);
+}
+
+html.menu-nav-smooth .menu-header.menu-reels-slide:not(.is-section-collapsed) > .menu-header__collapse:hover,
+html.menu-nav-smooth .menu-header.menu-reels-slide:not(.is-section-collapsed) > .menu-header__collapse:focus-visible {
+    background: color-mix(in srgb, var(--accent-color, var(--selected-button-color1, #a92700)) 32%, var(--hero-bg-color-1, #1e2a38));
+}
+
+html.menu-nav-smooth .menu-header.menu-reels-slide:not(.is-section-collapsed) > .menu-header__collapse .reel-collapse-btn__chevron {
+    width: 0.55rem;
+    height: 0.55rem;
+    margin-top: 0.14rem;
+    color: var(--hero-text-color);
+    border-right: 2.5px solid var(--hero-text-color);
+    border-bottom: 2.5px solid var(--hero-text-color);
 }
 
 /* Every menu section folds to the same chip as Promotions. */
@@ -3183,24 +3275,71 @@ body.menu-nav-smooth .main--home .menu-reels-track .menu-header.menu-reels-slide
         max-height: none;
     }
 
-    html.menu-nav-smooth .main--home .menu-reels-track .menu-item-card.menu-reels-slide .menu-item-image-link,
-    body.menu-nav-smooth .main--home .menu-reels-track .menu-item-card.menu-reels-slide .menu-item-image-link {
-        flex: 0 0 12.5rem;
-        height: 12.5rem;
-        max-height: 12.5rem;
-    }
-
-    html.menu-nav-smooth .main--home .menu-reels-track .menu-item-card.menu-reels-slide .menu-item-smash-pass,
-    body.menu-nav-smooth .main--home .menu-reels-track .menu-item-card.menu-reels-slide .menu-item-smash-pass {
+    html.menu-nav-smooth:not([data-menu-layout="list"]):not([data-menu-layout="grid"]) .main--home .menu-reels-track .menu-item-card.menu-reels-slide .menu-item-image-link,
+    html.menu-nav-smooth:not([data-menu-layout="list"]):not([data-menu-layout="grid"]) .main--home .menu-reels-track .menu-item-card.menu-reels-slide .menu-item-smash-pass {
         flex: 0 0 12.5rem;
         height: 12.5rem;
         min-height: 12.5rem;
         max-height: 12.5rem;
+    }
+
+    html.menu-nav-smooth:not([data-menu-layout="list"]):not([data-menu-layout="grid"]) .main--home .menu-reels-track .menu-item-card.menu-reels-slide .menu-item-smash-pass {
         margin-block-end: 0.65rem;
     }
 
-    html.menu-nav-smooth .main--home .menu-reels-track .menu-item-card.menu-reels-slide .menu-item-header-content > .menu-item-title,
-    body.menu-nav-smooth .main--home .menu-reels-track .menu-item-card.menu-reels-slide .menu-item-header-content > .menu-item-title {
+    html.menu-nav-smooth:not([data-menu-layout="list"]):not([data-menu-layout="grid"]) .main--home .menu-reels-track .menu-item-card.menu-reels-slide .menu-item-header-content > .menu-item-title {
         display: none;
     }
+}
+
+/* An open Promotions heading always shows its slides, even if a day filter marked them hidden. */
+@media (min-width: 769px) {
+    html.menu-nav-smooth.ttms-contact-collapsed #menu-reels-track .menu-reels-slide.menu-reels-slide--contact,
+    html.menu-nav-smooth.ttms-photos-collapsed #menu-reels-track .menu-reels-slide.menu-reels-slide--intro,
+    html.menu-nav-smooth #menu-reels-track .menu-header.menu-reels-slide.is-section-collapsed {
+        box-sizing: border-box;
+        grid-column: 1 / -1;
+        width: 100%;
+        max-width: none;
+        height: auto;
+        min-height: 3.25rem;
+        max-height: none;
+        justify-self: stretch;
+        align-self: center;
+        margin-block: 0;
+        margin-inline: 0;
+        padding: 0.55rem 0.7rem 0.55rem 0.95rem;
+        border: 1px solid color-mix(in srgb, var(--scheme-white) 12%, transparent);
+        border-radius: 0.9rem;
+        background: color-mix(in srgb, var(--scheme-white) 6%, var(--hero-bg-color-1));
+        box-shadow: none;
+    }
+
+    html.menu-nav-smooth.ttms-contact-collapsed #menu-reels-track .location-picker__collapse,
+    html.menu-nav-smooth.ttms-photos-collapsed #menu-reels-track .menu-reels-intro__collapse,
+    html.menu-nav-smooth #menu-reels-track .menu-header.menu-reels-slide.is-section-collapsed > .menu-header__collapse {
+        padding: 0;
+        gap: 0.7rem;
+    }
+
+    html.menu-nav-smooth.ttms-photos-collapsed #menu-reels-track .menu-reels-intro__title,
+    html.menu-nav-smooth.ttms-contact-collapsed #menu-reels-track .location-picker__title,
+    html.menu-nav-smooth #menu-reels-track .menu-header.is-section-collapsed .menu-header__collapse-title {
+        padding: 0;
+        text-align: left;
+    }
+}
+
+html #menu-reels-track[data-home-reels="1"]:has(.menu-header[data-promo-section="1"]:not(.is-section-collapsed)) .ads-reels-slide:not(.ads-reels-slide--paused):not(.menu-ad-scroll-end) {
+    display: flex !important;
+    visibility: visible !important;
+    grid-column: 1 / -1 !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: var(--ttms-reel-slide-height, calc(100dvh - var(--ttms-header-height, 5em))) !important;
+    min-height: var(--ttms-reel-slide-height, calc(100dvh - var(--ttms-header-height, 5em))) !important;
+    max-height: var(--ttms-reel-slide-height, calc(100dvh - var(--ttms-header-height, 5em))) !important;
+    margin-inline: 0 !important;
+    overflow: hidden;
+    opacity: 1 !important;
 }

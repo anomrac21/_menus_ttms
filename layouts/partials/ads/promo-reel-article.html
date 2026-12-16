@@ -1,0 +1,63 @@
+{{- $page := .page -}}
+{{- $catalogIndex := .catalogIndex | default 0 -}}
+{{- $sticky := .sticky | default false -}}
+{{- $adstitle := $page.LinkTitle -}}
+{{- $adurl := $page.RelPermalink -}}
+{{- $adlink := $page.Params.link | default "" -}}
+{{- $finalurl := partial "menu/promo-destination.html" $page -}}
+{{- $locSlug := partial "menu/location-slug.html" $page -}}
+{{- $adId := lower $page.LinkTitle | replaceRE "[^a-z0-9]+" "-" | replaceRE "(^-|-$)" "" -}}
+{{- $imgs := slice -}}
+{{- range $page.Params.images -}}
+  {{- with .image -}}
+    {{- $imgs = $imgs | append (dict "path" . "src" (partial "ttms/menu-img-src.html" (dict "path" . "size" "ad"))) -}}
+  {{- end -}}
+{{- end -}}
+{{- if gt (len $imgs) 0 -}}
+{{- $first := index $imgs 0 -}}
+<article
+  id="menu-ad-{{ $adId }}"
+  class="ads-reels-slide{{ if $sticky }} sticky{{ end }}"
+  data-ad-id="menu-ad-{{ $adId }}"
+  data-ad-title="{{ $adstitle }}"
+  data-ad-url="{{ $finalurl }}"
+  data-ad-link="{{ $adlink }}"
+  data-location-slug="{{ $locSlug }}"
+  data-catalog-index="{{ $catalogIndex }}"
+  data-promo-image-count="{{ len $imgs }}"
+  {{- with $page.Params.daysofweek -}}
+  data-daysofweek="{{ . | jsonify }}"
+  {{- end -}}
+>
+  {{ partial "components/ads-reels-slide-header.html" (dict "title" $adstitle "url" $finalurl "promoUrl" $adurl "catalogIndex" $catalogIndex "slug" $adId "adId" (printf "menu-ad-%s" $adId) "image" $first.path) }}
+  <span>Sponsored</span>
+  {{- if gt (len $imgs) 1 -}}
+  <div class="promo-gallery" data-promo-gallery>
+    <div class="promo-gallery__viewport">
+      <div class="promo-gallery__track">
+        {{- range $i, $img := $imgs -}}
+        <figure class="promo-gallery__slide">
+          <img src="{{ $img.src }}" class="ad-portrait-bg" alt="" loading="{{ if and (eq $catalogIndex 0) (eq $i 0) }}eager{{ else }}lazy{{ end }}" decoding="async"{{ if and (eq $catalogIndex 0) (eq $i 0) }} fetchpriority="high"{{ end }}>
+          <img src="{{ $img.src }}" class="ad-portrait" alt="{{ $adstitle }}" loading="{{ if and (eq $catalogIndex 0) (eq $i 0) }}eager{{ else }}lazy{{ end }}" decoding="async"{{ if and (eq $catalogIndex 0) (eq $i 0) }} fetchpriority="high"{{ end }}>
+        </figure>
+        {{- end -}}
+      </div>
+    </div>
+    <button type="button" class="promo-gallery__nav promo-gallery__nav--prev" aria-label="Previous image">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M14.5 6 8.5 12l6 6"/></svg>
+    </button>
+    <button type="button" class="promo-gallery__nav promo-gallery__nav--next" aria-label="Next image">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M9.5 6 15.5 12l-6 6"/></svg>
+    </button>
+    <div class="promo-gallery__dots" role="tablist" aria-label="{{ $adstitle }} images">
+      {{- range $i, $img := $imgs -}}
+      <button type="button" class="promo-gallery__dot{{ if eq $i 0 }} is-active{{ end }}" role="tab" aria-label="Image {{ add $i 1 }}" aria-selected="{{ if eq $i 0 }}true{{ else }}false{{ end }}"></button>
+      {{- end -}}
+    </div>
+  </div>
+  {{- else -}}
+  <img src="{{ $first.src }}" class="ad-portrait-bg" alt="" loading="{{ if eq $catalogIndex 0 }}eager{{ else }}lazy{{ end }}" decoding="async"{{ if eq $catalogIndex 0 }} fetchpriority="high"{{ end }}>
+  <img src="{{ $first.src }}" class="ad-portrait" alt="{{ $adstitle }}" loading="{{ if eq $catalogIndex 0 }}eager{{ else }}lazy{{ end }}" decoding="async"{{ if eq $catalogIndex 0 }} fetchpriority="high"{{ end }}>
+  {{- end -}}
+</article>
+{{- end -}}

@@ -255,9 +255,10 @@
     padding: max(0.75rem, env(safe-area-inset-top)) 0.75rem max(0.75rem, env(safe-area-inset-bottom));
     overflow: hidden;
     background:
-      radial-gradient(ellipse 120% 80% at 50% -20%, color-mix(in srgb, var(--accent-color, #e4c76a) 18%, transparent), transparent 55%),
-      linear-gradient(165deg, var(--hero-bg-color-1, var(--main-bg, #070b16)), var(--hero-bg-color-2, var(--main-bg, #070b16)));
-    color: var(--hero-text-color, var(--main-text-color, #f6f1e6));
+      radial-gradient(ellipse 58% 46% at 50% 36%, color-mix(in srgb, var(--accent-color, #a92700) 34%, transparent), transparent 68%),
+      radial-gradient(ellipse 90% 42% at 50% 100%, color-mix(in srgb, var(--accent-glow-color, #f4dec3) 14%, transparent), transparent 62%),
+      var(--hero-bg-color-1, var(--main-bg, #1e2a38));
+    color: var(--hero-text-color, var(--main-text-color, #ffffff));
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -265,9 +266,9 @@
     gap: 0;
     z-index: var(--ttms-z-loader, 99999);
     transition:
-      opacity 0.52s cubic-bezier(0.4, 0, 0.2, 1),
-      transform 0.58s cubic-bezier(0.22, 1, 0.36, 1),
-      visibility 0.58s linear;
+      opacity 0.28s cubic-bezier(0.4, 0, 0.2, 1),
+      transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0.28s linear;
   }
 
   #loader.loader-ready {
@@ -287,15 +288,17 @@
     max-height: min(20rem, 48dvh);
     width: auto;
     height: auto;
-    border-radius: 1rem;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
     overflow: hidden;
     /* Do not use will-change or -webkit-optimize-contrast: both freeze animated GIFs on iOS. */
     transition:
-      max-height 0.72s cubic-bezier(0.22, 1, 0.36, 1),
-      max-width 0.72s cubic-bezier(0.22, 1, 0.36, 1),
-      height 0.72s cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 0.5s ease,
-      filter 0.5s ease;
+      max-height 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+      max-width 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+      height 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.24s ease,
+      filter 0.24s ease;
   }
 
   #menuImage {
@@ -304,16 +307,19 @@
     max-width: min(4.25rem, 18vw);
     max-height: min(4.25rem, 12dvh);
     filter: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
     transition:
-      width 0.75s cubic-bezier(0.22, 1, 0.36, 1),
-      height 0.75s cubic-bezier(0.22, 1, 0.36, 1),
-      max-width 0.75s cubic-bezier(0.22, 1, 0.36, 1),
-      max-height 0.75s cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 0.45s ease,
-      transform 0.75s cubic-bezier(0.22, 1, 0.36, 1),
-      filter 0.45s ease,
-      border-radius 0.5s ease,
-      box-shadow 0.5s ease;
+      width 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+      height 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+      max-width 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+      max-height 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.22s ease,
+      transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+      filter 0.22s ease,
+      border-radius 0.32s ease,
+      box-shadow 0.32s ease;
   }
 
   .loader-brand-stage {
@@ -328,9 +334,9 @@
     width: min(100%, 42rem);
     max-height: min(86dvh, 44rem);
     transition:
-      gap 0.65s cubic-bezier(0.22, 1, 0.36, 1),
-      max-height 0.65s ease,
-      min-height 0.65s ease;
+      gap 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+      max-height 0.32s ease,
+      min-height 0.32s ease;
   }
 
   .loader-brand-stage.is-entering {
@@ -372,13 +378,15 @@
     pointer-events: auto;
     max-height: 12rem;
     gap: 0.55rem;
-    padding: 0 0.75rem;
+    padding: 0.75rem 0.9rem 0.8rem;
     transform: translateY(0);
+    background: color-mix(in srgb, var(--scheme-white, #ffffff) 6%, transparent);
+    border: none;
   }
 
   /* Safety - never leave chips invisible if JS stagger fails */
   #loader.loader-ready .loader-feature:not(.is-in) {
-    animation: loaderFeatureIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) 0.9s forwards;
+    animation: loaderFeatureIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) 0.7s forwards;
   }
 
   #loader.loader-force-hidden {
@@ -407,9 +415,9 @@
     gap: 0.4rem;
     font-size: 0.72rem;
     font-weight: 800;
-    letter-spacing: 0.12em;
+    letter-spacing: 0.14em;
     text-transform: uppercase;
-    color: var(--scheme-button-bg);
+    color: var(--accent-glow-color, var(--select-color, #f4dec3));
     margin-bottom: 0.35rem;
   }
 
@@ -467,9 +475,9 @@
   .loader-location-place {
     margin-top: 0.15rem;
     font-size: 0.78em;
-    font-weight: 650;
+    font-weight: 600;
     letter-spacing: 0;
-    color: var(--scheme-button-bg);
+    color: var(--accent-glow-color, var(--select-color, #f4dec3));
   }
 
   .loader-location.is-ready .loader-location-value {
@@ -566,7 +574,13 @@
 
   #loader .loader-feature {
     font-size: 0.72rem;
-    padding: 0.3rem 0.7rem 0.3rem 0.3rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    padding: 0.28rem 0.72rem 0.28rem 0.28rem;
+    color: var(--accent-text-color, #ffffff);
+    background: var(--accent-color, #a92700);
+    border: none;
+    box-shadow: none;
     opacity: 0;
     transform: translateY(0.4rem) scale(0.94);
   }
@@ -574,6 +588,11 @@
   #loader .loader-feature-badge {
     width: 1.4rem;
     height: 1.4rem;
+    color: var(--accent-color, #a92700);
+    background: var(--accent-glow-color, #f4dec3);
+    border: none;
+    outline: none;
+    box-shadow: none;
   }
 
   #loader .loader-feature-icon {
@@ -618,22 +637,22 @@
   }
 
   #loader.loader--verified.loader-morph #menuImage.is-popping {
-    animation: loaderClientLogoPop 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: loaderClientLogoPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   #loader.loader--paid.loader-morph #menuImage {
-    width: min(21rem, 78vw, 54dvh);
-    height: min(21rem, 78vw, 54dvh);
-    max-width: min(21rem, 78vw, 54dvh);
-    max-height: min(21rem, 78vw, 54dvh);
+    width: min(13.5rem, 58vw, 40dvh);
+    height: min(13.5rem, 58vw, 40dvh);
+    max-width: min(13.5rem, 58vw, 40dvh);
+    max-height: min(13.5rem, 58vw, 40dvh);
     border: none;
-    border-radius: 1.25rem;
+    border-radius: 0;
     filter: none;
     box-shadow: none;
   }
 
   #loader.loader--paid.loader-morph #menuImage.is-popping {
-    animation: loaderClientLogoPop 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: loaderClientLogoPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   @media (max-height: 700px) {
@@ -957,13 +976,8 @@ window.MENU_CONFIG = {
   html.menu-nav-smooth {
     overflow-x: clip;
     overflow-y: auto;
-    scroll-snap-type: y mandatory;
+    scroll-snap-type: none;
     scroll-padding-top: var(--ttms-header-height, 5em);
-  }
-  @media (pointer: coarse) {
-    html.menu-nav-smooth {
-      scroll-snap-type: none;
-    }
   }
   html.menu-nav-smooth.ttms-reel-nav {
     scroll-snap-type: none !important;

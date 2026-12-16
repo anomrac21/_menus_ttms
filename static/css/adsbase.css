@@ -812,6 +812,93 @@ body.ads-reels-open {
     object-fit: contain;
 }
 
+.ads-reels-slide .promo-gallery {
+    position: relative;
+    flex: 1 1 auto;
+    align-self: stretch;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+}
+
+.promo-gallery__viewport {
+    height: 100%;
+    overflow: hidden;
+}
+
+.promo-gallery__track {
+    display: flex;
+    height: 100%;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.promo-gallery__slide {
+    position: relative;
+    flex: 0 0 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    margin: 0;
+}
+
+.promo-gallery__nav {
+    position: absolute;
+    top: 50%;
+    z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.4rem;
+    height: 2.4rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    transform: translateY(-50%);
+    background: color-mix(in srgb, var(--hero-bg-color-1, var(--main-bg, #1e2a38)) 78%, transparent);
+    color: var(--accent-glow-color, var(--select-color, #f4dec3));
+    cursor: pointer;
+}
+
+.promo-gallery__nav--prev { left: 0.65rem; }
+.promo-gallery__nav--next { right: 0.65rem; }
+
+.promo-gallery__dots {
+    position: absolute;
+    right: 0;
+    bottom: 0.85rem;
+    left: 0;
+    z-index: 5;
+    display: flex;
+    justify-content: center;
+    gap: 0.4rem;
+    margin: 0;
+    padding: 0;
+}
+
+.promo-gallery__dot {
+    width: 0.45rem;
+    height: 0.45rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent-glow-color, #f4dec3) 55%, transparent);
+    cursor: pointer;
+}
+
+.promo-gallery__dot.is-active {
+    width: 1.15rem;
+    background: var(--accent-color, #a92700);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .promo-gallery__track {
+        transition: none;
+    }
+}
+
 .ads-reels-slide video.ad-video {
     position: relative;
     z-index: var(--ttms-z-reel-inner-content, 1);

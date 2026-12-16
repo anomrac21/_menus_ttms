@@ -291,6 +291,24 @@
     return null;
   }
 
+  function isGuestSearch(name) {
+    var label = cleanEventLabel(name).replace(/\s+/g, ' ').trim();
+    if (!label || isRankingNoise(label)) return false;
+    if (label.length > 40) return false;
+    if (/[?·×#]/.test(label)) return false;
+    if (/\b(ttd|onboarding|unknown ad|finding drivers|logo and menu|menu-reels)\b/i.test(label)) return false;
+    if (/^[a-z0-9]+(?:-[a-z0-9]+){2,}$/i.test(label)) return false;
+    if (!/^[a-z0-9][a-z0-9 '&./+-]*$/i.test(label)) return false;
+    if (label.split(/\s+/).length > 4) return false;
+    return true;
+  }
+
+  function guestSearchTerms(data) {
+    return (cleanNamedRows(searchTerms(data)) || []).filter(function (row) {
+      return isGuestSearch(row.name) && (Number(row.count) || 0) > 0;
+    });
+  }
+
   function searchCount(data) {
     if (typeof data.searches === 'number') return data.searches;
     var rows = searchTerms(data) || [];
@@ -378,14 +396,171 @@
       });
   }
 
+  var DISH_PLACE_SEP = ' — ';
+  var menuCatalogPromise = null;
+
+  function locationLabelForSlug(slug) {
+    var key = String(slug || '').trim().toLowerCase();
+    var locs = (global.MENU_CONFIG && global.MENU_CONFIG.locations) || [];
+    var i;
+    for (i = 0; i < locs.length; i++) {
+      if (String((locs[i] && locs[i].slug) || '').trim().toLowerCase() === key && key) {
+        return String(locs[i].city || locs[i].address || locs[i].slug || '').trim();
+      }
+    }
+    if (!key) return '';
+    return key.replace(/[-_]+/g, ' ').replace(/\b[a-z]/g, function (ch) { return ch.toUpperCase(); });
+  }
+
+  function menuCatalogIndex(items) {
+    var index = {};
+    (items || []).forEach(function (item) {
+      var name = String((item && (item.name || item.title)) || '').trim();
+      var key = normalizePromoKey(name);
+      if (!key) return;
+      if (!index[key]) index[key] = { name: name, locations: [] };
+      var label = locationLabelForSlug(item.location_slug);
+      if (label && index[key].locations.indexOf(label) === -1) index[key].locations.push(label);
+    });
+    return index;
+  }
+
+  function loadMenuCatalog() {
+    var root = shell();
+    if (root && root._menuCatalog && typeof root._menuCatalog === 'object' && !Array.isArray(root._menuCatalog)) {
+      return Promise.resolve(root._menuCatalog);
+    }
+    if (menuCatalogPromise) return menuCatalogPromise;
+    menuCatalogPromise = fetch('/api/menu-items.json', { credentials: 'omit', headers: { Accept: 'application/json' } })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (payload) {
+        var items = [];
+        if (payload && Array.isArray(payload.menu_items)) items = payload.menu_items;
+        else if (payload && Array.isArray(payload.menuItems)) items = payload.menuItems;
+        else if (Array.isArray(payload)) items = payload;
+        var catalog = menuCatalogIndex(items);
+        if (root && Object.keys(catalog).length) root._menuCatalog = catalog;
+        if (!Object.keys(catalog).length) menuCatalogPromise = null;
+        return catalog;
+      })
+      .catch(function () {
+        menuCatalogPromise = null;
+        return {};
+      });
+    return menuCatalogPromise;
+  }
+
+  function dishesForMenu(rows, index) {
+    index = index || {};
+    var grouped = {};
+    var order = [];
+    (cleanNamedRows(rows) || []).forEach(function (row) {
+      var label = String(row.name || '').trim();
+      var place = '';
+      var dishName = label;
+      var at = label.lastIndexOf(DISH_PLACE_SEP);
+      if (at > 0) {
+        var left = label.slice(0, at).trim();
+        var right = label.slice(at + DISH_PLACE_SEP.length).trim();
+        if (index[normalizePromoKey(left)]) {
+          dishName = left;
+          place = right;
+        }
+      }
+      var hit = index[normalizePromoKey(dishName)];
+      if (!hit) return;
+      var key = normalizePromoKey(hit.name);
+      if (!grouped[key]) {
+        grouped[key] = {
+          name: hit.name,
+          count: 0,
+          places: {},
+          untagged: 0,
+          locations: hit.locations.slice()
+        };
+        order.push(key);
+      }
+      var bucket = grouped[key];
+      var n = Number(row.count) || 0;
+      bucket.count += n;
+      if (place) {
+        bucket.places[place] = (bucket.places[place] || 0) + n;
+        if (bucket.locations.indexOf(place) === -1) bucket.locations.push(place);
+      } else {
+        bucket.untagged += n;
+      }
+    });
+    return order
+      .map(function (key) {
+        var bucket = grouped[key];
+        var items = [];
+        if (bucket.locations.length === 1) {
+          var only = bucket.locations[0];
+          items.push({ name: only, count: (bucket.places[only] || 0) + bucket.untagged });
+          Object.keys(bucket.places).forEach(function (name) {
+            if (name !== only) items.push({ name: name, count: bucket.places[name] });
+          });
+        } else if (bucket.locations.length) {
+          bucket.locations.forEach(function (name) {
+            items.push({ name: name, count: bucket.places[name] || 0 });
+          });
+          if (bucket.untagged) items.push({ name: 'Location not recorded', count: bucket.untagged });
+        } else {
+          Object.keys(bucket.places).forEach(function (name) {
+            items.push({ name: name, count: bucket.places[name] });
+          });
+        }
+        return { name: bucket.name, count: bucket.count, items: items };
+      })
+      .filter(function (row) { return row.count > 0; })
+      .sort(function (a, b) { return b.count - a.count; });
+  }
+
   function dishTable(rows) {
-    if (!rows) return '<p class="dashboard-analytics-subtitle">Dish rankings are not in this response.</p>';
-    rows = cleanNamedRows(rows);
-    if (!rows.length) return '<p class="dashboard-analytics-subtitle">No dish views in this period yet.</p>';
-    return table(rows, [
-      { label: 'Menu item', cell: function (row) { return escapeHtml(row.name); } },
-      { label: 'Views', cell: function (row) { return escapeHtml(count(row.count)); } }
-    ]);
+    if (!rows || !rows.length) {
+      return '<p class="dashboard-analytics-subtitle">No views of dishes on this menu in this period.</p>';
+    }
+    bindQrChannelToggle();
+    var html = '<table class="insights-table"><thead><tr><th>Menu item</th><th>Views</th></tr></thead><tbody>';
+    rows.forEach(function (row) {
+      var places = row.items || [];
+      if (!places.length) {
+        html += '<tr><td>' + escapeHtml(row.name) + '</td><td>' + escapeHtml(count(row.count)) + '</td></tr>';
+        return;
+      }
+      html += '<tr><td><button type="button" class="insights-channel-toggle" aria-expanded="false">' +
+        '<i class="fa fa-chevron-right" aria-hidden="true"></i> ' + escapeHtml(row.name) +
+        '</button></td><td>' + escapeHtml(count(row.count)) + '</td></tr>';
+      places.forEach(function (place) {
+        html += '<tr class="insights-channel-place" hidden><td>' + escapeHtml(place.name) + '</td><td>' + escapeHtml(count(place.count)) + '</td></tr>';
+      });
+    });
+    return html + '</tbody></table>';
+  }
+
+  function paintDishMetric(n) {
+    if (global.DashboardAnalyticsSnapshot && typeof DashboardAnalyticsSnapshot.animateMetric === 'function') {
+      DashboardAnalyticsSnapshot.animateMetric('metricInsightsDishCount', n, 'Dishes with views', { fromZero: true });
+      return;
+    }
+    var el = document.getElementById('metricInsightsDishCount');
+    if (!el) return;
+    el.textContent = count(n);
+    el.setAttribute('aria-label', 'Dishes with views: ' + count(n));
+  }
+
+  function paintMenuDishes(data, catalog) {
+    var rows = dishesForMenu(data && data.dishes, catalog);
+    var root = shell();
+    if (root) root._menuDishes = rows;
+    var html = dishTable(rows);
+    setText('insightsTopDishes', html);
+    setText('insightsMenuDishes', html);
+    paintDishMetric(rows.length);
+    paintBehaviourLocations(data);
+    var orders = (root && root._orderStats) || null;
+    setMetricPanel('insightsRecommendations', recommendationsHtml(data, orders));
+    setMetricPanel('insightsReports', reportHtml(data, orders));
   }
 
   function namedTable(rows, label, countLabel) {
@@ -578,6 +753,12 @@
     var html = metricCards(bits);
     html +=
       '<p class="dashboard-analytics-subtitle">Unconfirmed orders are open TTMenus tickets still waiting on kitchen or payment. Order clicks and cart adds are menu events before a ticket exists. Completed sales stay under Sales.</p>';
+    var byRestaurant = ticketsByRestaurant(stats.locationOrders, stats, data);
+    if (byRestaurant.length) {
+      html +=
+        '<h3 class="dashboard-notify-subsection-title">By restaurant</h3>' +
+        orderLocationTable(byRestaurant);
+    }
     if (ticketCount > 0) {
       html +=
         '<h3 class="dashboard-notify-subsection-title">Tickets by status</h3>' +
@@ -789,8 +970,8 @@
     paintNavCounts(data, shell()._orderStats || null);
 
     journey(data);
-    setText('insightsTopDishes', dishTable(data.dishes));
-    setText('insightsMenuDishes', dishTable(data.dishes));
+    setText('insightsTopDishes', '<p class="dashboard-analytics-subtitle">Checking dishes on this menu…</p>');
+    setText('insightsMenuDishes', '<p class="dashboard-analytics-subtitle">Checking dishes on this menu…</p>');
     renderScore(data);
 
     var visitorMetrics = [
@@ -807,6 +988,7 @@
       ['metricInsightsOrderClicks', data.orderSubmissions, 'Order clicks']
     ];
     visitorMetrics.forEach(function (bit, index) {
+      if (bit[0] === 'metricInsightsDishCount') return;
       if (global.DashboardAnalyticsSnapshot && typeof DashboardAnalyticsSnapshot.animateMetric === 'function') {
         DashboardAnalyticsSnapshot.animateMetric(bit[0], bit[1], bit[2], {
           fromZero: true,
@@ -819,7 +1001,7 @@
       el.textContent = count(bit[1]);
       el.setAttribute('aria-label', bit[2] + ': ' + count(bit[1]));
     });
-    setText('insightsChannels', channelHtml(data.trafficChannels || data.channels));
+    setText('insightsChannels', channelHtml(data));
     setText('insightsSources', namedTable(data.sources, 'Source'));
     setText('insightsCampaigns', campaignHtml(data.campaigns));
     setText('insightsDevices', namedTable(data.devices, 'Device'));
@@ -829,10 +1011,10 @@
       '<li>Phone ' + escapeHtml(count(data.phoneClicks)) + '</li>' +
       '<li>WhatsApp ' + escapeHtml(count(data.whatsappClicks)) + '</li>' +
       '<li>Directions ' + escapeHtml(count(data.directionClicks)) + '</li>');
-    var terms = searchTerms(data);
-    setText('dashboardAnalyticsSearches', terms && terms.length
+    var terms = guestSearchTerms(data);
+    setText('dashboardAnalyticsSearches', terms.length
       ? terms.map(function (row) { return '<li>' + escapeHtml(row.name) + ' <span>' + escapeHtml(count(row.count)) + '</span></li>'; }).join('')
-      : '<li>' + (terms ? 'No searches in this period.' : 'Search terms are not in this response.') + '</li>');
+      : '<li>No searches in this period.</li>');
     setText('insightsObservedFunnel', funnelHtml(data.observedFunnel));
     setText('insightsOrdersFunnel', funnelHtml(data.observedFunnel));
     setText('insightsCartAbandonment', cartAbandonmentHtml(data.observedFunnel));
@@ -842,7 +1024,7 @@
     setText('insightsReturning', returning || fresh
       ? count(fresh) + ' new visits and ' + count(returning) + ' returning visits.'
       : 'Returning and new visits appear when Matomo reports them for this period.');
-    setText('insightsLocations', namedTable(data.locations, 'Location'));
+    paintBehaviourLocations(data);
     setMetricPanel('insightsCustomers', customersHtml(data, shell()._orderStats || null));
     setMetricPanel('insightsSales', ordering ? salesHtml(shell()._orderStats || null) : '');
     setText('insightsPromotions', '<p class="dashboard-analytics-subtitle">Loading promotions…</p>');
@@ -861,6 +1043,10 @@
     }
     setMetricPanel('insightsRecommendations', recommendationsHtml(data, shell()._orderStats || null));
     setMetricPanel('insightsReports', reportHtml(data, shell()._orderStats || null));
+    loadMenuCatalog().then(function (catalog) {
+      if (shell() && shell()._insightsData !== data) return;
+      paintMenuDishes(data, catalog);
+    });
     renderTrinidadMap();
   }
 
@@ -990,12 +1176,309 @@
     return cleanPromotionRows(Array.isArray(data.promotions) ? data.promotions : []).length > 0;
   }
 
-  // Guest channel buckets sent by analytics-tracking.js (QR in restaurant, TTMenus discovery, Google, social, ads, direct/other).
-  function channelHtml(rows) {
+  var QR_CHANNEL = 'QR code (in restaurant)';
+  var QR_PLACE_SEP = ' — ';
+
+  function placeKey(value) {
+    return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  }
+
+  function behaviourLocations(data, menuDishes) {
+    var rows = (data && data.locations) || [];
+    var views = {};
+    (menuDishes || []).forEach(function (dish) {
+      (dish.items || []).forEach(function (item) {
+        if (!item || item.name === 'Location not recorded') return;
+        var key = placeKey(item.name);
+        if (!key) return;
+        views[key] = (views[key] || 0) + (Number(item.count) || 0);
+      });
+    });
+    var locs = (global.MENU_CONFIG && global.MENU_CONFIG.locations) || [];
+    var used = {};
+    var out = [];
+    locs.forEach(function (loc) {
+      var name = String((loc && (loc.city || loc.address || loc.slug)) || '').trim();
+      if (!name) return;
+      var city = placeKey(loc.city);
+      var slug = placeKey(loc.slug);
+      var address = String(loc.address || '').toLowerCase();
+      var visits = 0;
+      rows.forEach(function (row) {
+        var key = placeKey(row && row.name);
+        var raw = String((row && row.name) || '').toLowerCase();
+        if (!key) return;
+        if (key === city || key === slug || (address && raw === address)) {
+          visits = Math.max(visits, Number(row.count) || 0);
+          used[key] = true;
+        }
+      });
+      out.push({
+        name: name,
+        slug: String((loc && loc.slug) || '').trim(),
+        visits: visits,
+        views: views[city] || views[slug] || 0
+      });
+    });
+    rows.forEach(function (row) {
+      var key = placeKey(row && row.name);
+      var name = String((row && row.name) || '').trim();
+      if (!key || !name || used[key]) return;
+      if (out.some(function (item) { return placeKey(item.name) === key; })) return;
+      out.push({ name: name, slug: '', visits: Number(row.count) || 0, views: views[key] || 0 });
+    });
+    return out;
+  }
+
+  function restaurantName(slug) {
+    var key = placeKey(slug);
+    var locs = (global.MENU_CONFIG && global.MENU_CONFIG.locations) || [];
+    var i;
+    for (i = 0; i < locs.length; i++) {
+      if (placeKey(locs[i].slug) === key || placeKey(locs[i].city) === key) {
+        return String(locs[i].city || locs[i].address || locs[i].slug || '').trim();
+      }
+    }
+    if (!key) return 'Location not recorded';
+    return String(slug || '').replace(/[-_]+/g, ' ').replace(/\b[a-z]/g, function (ch) { return ch.toUpperCase(); });
+  }
+
+  function orderInStatsWindow(order, stats, data) {
+    var created = Date.parse(order && order.created_at);
+    if (!isFinite(created)) return true;
+    stats = stats || {};
+    data = data || {};
+    var start = stats.rangeStart || data.rangeStart;
+    var end = stats.rangeEnd || data.rangeEnd;
+    if (start && end) {
+      var from = Date.parse(start + 'T00:00:00');
+      var to = Date.parse(end + 'T23:59:59');
+      return created >= from && created <= to;
+    }
+    var days = Number(stats.periodDays) || Number(data.periodDays) || 30;
+    return created >= Date.now() - days * 86400000;
+  }
+
+  function ticketsByRestaurant(orders, stats, data) {
+    var groups = {};
+    function bucket(slug) {
+      var key = placeKey(slug) || 'unassigned';
+      if (!groups[key]) {
+        groups[key] = {
+          name: restaurantName(slug),
+          slug: String(slug || ''),
+          open: 0,
+          cancelled: 0,
+          paid: 0,
+          ready: 0,
+          openValue: 0
+        };
+      }
+      return groups[key];
+    }
+    (global.MENU_CONFIG && global.MENU_CONFIG.locations || []).forEach(function (loc) {
+      bucket(loc && loc.slug);
+    });
+    (orders || []).forEach(function (order) {
+      if (!orderInStatsWindow(order, stats, data)) return;
+      var group = bucket(order.location_slug);
+      var status = String(order.status || '').toLowerCase();
+      var total = Number(order.total) || 0;
+      if (status === 'open') {
+        group.open += 1;
+        group.openValue += total;
+      } else if (status === 'cancelled') group.cancelled += 1;
+      else if (status === 'paid') group.paid += 1;
+      else if (status === 'ready') group.ready += 1;
+    });
+    return Object.keys(groups).map(function (key) { return groups[key]; });
+  }
+
+  function attachTickets(rows, tickets) {
+    (rows || []).forEach(function (row) {
+      var match = null;
+      (tickets || []).forEach(function (ticket) {
+        if (placeKey(ticket.slug) === placeKey(row.slug) || placeKey(ticket.name) === placeKey(row.name)) match = ticket;
+      });
+      row.open = match ? match.open : 0;
+      row.openValue = match ? match.openValue : 0;
+      row.cancelled = match ? match.cancelled : 0;
+      row.paid = match ? match.paid : 0;
+      row.ready = match ? match.ready : 0;
+    });
+    (tickets || []).forEach(function (ticket) {
+      var known = (rows || []).some(function (row) {
+        return placeKey(row.slug) === placeKey(ticket.slug) || placeKey(row.name) === placeKey(ticket.name);
+      });
+      if (!known && (ticket.open || ticket.cancelled || ticket.paid || ticket.ready)) rows.push({
+        name: ticket.name,
+        slug: ticket.slug,
+        visits: 0,
+        views: 0,
+        open: ticket.open,
+        openValue: ticket.openValue,
+        cancelled: ticket.cancelled,
+        paid: ticket.paid,
+        ready: ticket.ready
+      });
+    });
+    return rows;
+  }
+
+  function locationActivityTable(rows) {
     if (!rows || !rows.length) {
+      return '<p class="dashboard-analytics-subtitle">Restaurant visits show here once guests open a location menu.</p>';
+    }
+    var html = '<table class="insights-table"><thead><tr><th>Restaurant</th><th>Visits</th><th>Item views</th><th>Open tickets</th><th>Unconfirmed value</th></tr></thead><tbody>';
+    rows.forEach(function (row) {
+      html += '<tr><td>' + escapeHtml(row.name) + '</td><td>' + escapeHtml(count(row.visits)) + '</td><td>' + escapeHtml(count(row.views)) + '</td><td>' + escapeHtml(count(row.open)) + '</td><td>' + escapeHtml(money(row.openValue || 0, 'TTD')) + '</td></tr>';
+    });
+    return html + '</tbody></table>';
+  }
+
+  function orderLocationTable(rows) {
+    if (!rows || !rows.length) {
+      return '<p class="dashboard-analytics-subtitle">Tickets by restaurant appear when orders include a location.</p>';
+    }
+    var html = '<table class="insights-table"><thead><tr><th>Restaurant</th><th>Open</th><th>Unconfirmed value</th><th>Cancelled</th><th>Paid</th><th>Ready</th></tr></thead><tbody>';
+    rows.forEach(function (row) {
+      html += '<tr><td>' + escapeHtml(row.name) + '</td><td>' + escapeHtml(count(row.open)) + '</td><td>' + escapeHtml(money(row.openValue || 0, 'TTD')) + '</td><td>' + escapeHtml(count(row.cancelled)) + '</td><td>' + escapeHtml(count(row.paid)) + '</td><td>' + escapeHtml(count(row.ready)) + '</td></tr>';
+    });
+    return html + '</tbody></table>';
+  }
+
+  function paintBehaviourLocations(data) {
+    var root = shell();
+    var stats = (root && root._orderStats) || {};
+    var rows = behaviourLocations(data, (root && root._menuDishes) || []);
+    attachTickets(rows, ticketsByRestaurant(stats.locationOrders, stats, data));
+    setText('insightsLocations', locationActivityTable(rows));
+  }
+
+  function configuredRestaurants() {
+    var locs = (global.MENU_CONFIG && global.MENU_CONFIG.locations) || [];
+    var seen = {};
+    var names = [];
+    locs.forEach(function (loc) {
+      var name = String((loc && (loc.city || loc.address || loc.slug)) || '').trim();
+      var key = name.toLowerCase();
+      if (!name || seen[key]) return;
+      seen[key] = true;
+      names.push(name);
+    });
+    return names;
+  }
+
+  function qrPlacesFromChannels(channels) {
+    var items = [];
+    (channels || []).forEach(function (row) {
+      var name = String((row && row.name) || '');
+      var prefix = QR_CHANNEL + QR_PLACE_SEP;
+      if (name.indexOf(prefix) !== 0) return;
+      var place = name.slice(prefix.length).trim();
+      if (!place) return;
+      items.push({ name: place, count: Number(row.count) || 0 });
+    });
+    return items;
+  }
+
+  // Fold "QR code (in restaurant) — {place}" events into the QR row and list every restaurant.
+  function withQrRestaurants(rows, data) {
+    var next = (rows || []).map(function (row) {
+      return {
+        name: row && row.name,
+        count: Number(row && row.count) || 0,
+        items: Array.isArray(row && row.items) ? row.items.map(function (item) {
+          return { name: item.name, count: Number(item.count) || 0 };
+        }) : []
+      };
+    });
+    var qr = null;
+    var ads = null;
+    next.forEach(function (row) {
+      if (row.name === QR_CHANNEL) qr = row;
+      if (row.name === 'Ad campaign') ads = row;
+    });
+    if (!qr) return next;
+
+    var bare = 0;
+    var located = qr.items.length ? qr.items : qrPlacesFromChannels(data && data.channels);
+    var locatedSum = 0;
+    located.forEach(function (item) {
+      locatedSum += Number(item.count) || 0;
+    });
+    (data && data.channels || []).forEach(function (row) {
+      if (row && row.name === QR_CHANNEL) bare += Number(row.count) || 0;
+    });
+    if (bare || located.length) {
+      var splitTotal = bare + locatedSum;
+      var delta = splitTotal - qr.count;
+      if (!qr.items.length) qr.count = splitTotal;
+      if (delta > 0 && ads && !qr.items.length) ads.count = Math.max(0, ads.count - delta);
+    }
+
+    var byName = {};
+    located.forEach(function (item) {
+      var label = String(item.name || '').trim();
+      var key = label.toLowerCase();
+      if (!key) return;
+      if (!byName[key]) byName[key] = { name: label, count: 0 };
+      byName[key].count += Number(item.count) || 0;
+    });
+    var merged = [];
+    configuredRestaurants().forEach(function (name) {
+      var found = byName[name.toLowerCase()];
+      merged.push({ name: name, count: found ? found.count : 0 });
+      delete byName[name.toLowerCase()];
+    });
+    Object.keys(byName).forEach(function (key) {
+      merged.push(byName[key]);
+    });
+    qr.items = merged;
+    return next.filter(function (row) {
+      return String(row.name || '').indexOf(QR_CHANNEL + QR_PLACE_SEP) !== 0;
+    });
+  }
+
+  function bindQrChannelToggle() {
+    if (bindQrChannelToggle.bound || !global.document) return;
+    bindQrChannelToggle.bound = true;
+    global.document.addEventListener('click', function (event) {
+      var btn = event.target && event.target.closest && event.target.closest('.insights-channel-toggle');
+      if (!btn) return;
+      var open = btn.getAttribute('aria-expanded') === 'true';
+      btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+      var row = btn.closest('tr');
+      var next = row && row.nextElementSibling;
+      while (next && next.classList.contains('insights-channel-place')) {
+        next.hidden = open;
+        next = next.nextElementSibling;
+      }
+    });
+  }
+
+  // Guest channel buckets sent by analytics-tracking.js (QR in restaurant, TTMenus discovery, Google, social, ads, direct/other).
+  function channelHtml(data) {
+    var rows = withQrRestaurants((data && (data.trafficChannels || data.channels)) || [], data);
+    if (!rows.length) {
       return '<p class="dashboard-analytics-subtitle">Channels appear once guests visit with this update: QR code in restaurant, TTMenus discovery, Google, social media, ad campaigns, and direct.</p>';
     }
-    return namedTable(rows, 'Channel', 'Visits');
+    bindQrChannelToggle();
+    var html = '<table class="insights-table"><thead><tr><th>Channel</th><th>Visits</th></tr></thead><tbody>';
+    rows.forEach(function (row) {
+      var places = row.name === QR_CHANNEL ? (row.items || []) : [];
+      if (!places.length) {
+        html += '<tr><td>' + escapeHtml(row.name) + '</td><td>' + escapeHtml(count(row.count)) + '</td></tr>';
+        return;
+      }
+      html += '<tr><td><button type="button" class="insights-channel-toggle" aria-expanded="false">' +
+        '<i class="fa fa-chevron-right" aria-hidden="true"></i> ' + escapeHtml(row.name) +
+        '</button></td><td>' + escapeHtml(count(row.count)) + '</td></tr>';
+      places.forEach(function (place) {
+        html += '<tr class="insights-channel-place" hidden><td>' + escapeHtml(place.name) + '</td><td>' + escapeHtml(count(place.count)) + '</td></tr>';
+      });
+    });
+    return html + '</tbody></table>';
   }
 
   function campaignHtml(rows) {
@@ -1464,9 +1947,12 @@
     });
   }
 
-  function buildRecommendations(data, orders) {
+  function buildRecommendations(data, orders, menuDishes) {
     var days = data.periodDays || 30;
-    var dishes = cleanNamedRows(data.dishes) || [];
+    var rootDishes = shell();
+    var dishes = Array.isArray(menuDishes)
+      ? menuDishes
+      : (rootDishes && rootDishes._menuDishes) || [];
     var funnel = data.observedFunnel || {};
     var peaks = peakDays(data.rows || []).slice(0, 3);
     var hours = (data.hours || []).slice(0, 3);
@@ -1637,8 +2123,8 @@
       );
     }
 
-    if (Number(data.searches) > 0 || (searchTerms(data) || []).length) {
-      var terms = searchTerms(data) || [];
+    if (guestSearchTerms(data).length) {
+      var terms = guestSearchTerms(data);
       if (terms.length) {
         pushRec(
           55,
@@ -1909,7 +2395,10 @@
         ? formatISODateLabel(data.rangeStart) + ' – ' + formatISODateLabel(data.rangeEnd)
         : 'Last ' + (days === 1 ? '1 day' : String(days) + ' days');
     var funnel = data.observedFunnel || {};
-    var dishes = topNamedLines(data.dishes, 5);
+    var menuDishes = (shell() && shell()._menuDishes) || [];
+    var dishes = menuDishes.slice(0, 5).map(function (row) {
+      return [row.name, count(row.count)];
+    });
     var sources = (data.sources || []).slice(0, 4).map(function (row) {
       return [row.name, count(row.count)];
     });
@@ -2054,6 +2543,7 @@
       pos: flag('data-loyverse')
     });
     setMetricPanel('insightsOrders', ordersPanel(stats, data));
+    paintBehaviourLocations(data);
     setMetricPanel('insightsSales', salesHtml(stats));
     setMetricPanel('insightsCustomers', customersHtml(data, stats));
     if (flag('data-loyverse')) setMetricPanel('insightsPos', posHtml(stats));
@@ -2199,7 +2689,11 @@
     }
     var cid = orderClientId();
     var url = base + '/client/orders/stats?' + query;
-    if (cid) url += '&client_id=' + encodeURIComponent(cid);
+    var listUrl = base + '/client/orders?status=all';
+    if (cid) {
+      url += '&client_id=' + encodeURIComponent(cid);
+      listUrl += '&client_id=' + encodeURIComponent(cid);
+    }
 
     function orderHeaders() {
       var headers = { Accept: 'application/json' };
@@ -2237,9 +2731,30 @@
     if (global.DashboardAnalyticsSnapshot && typeof DashboardAnalyticsSnapshot.ensureAccessTokenForCms === 'function') {
       ready = DashboardAnalyticsSnapshot.ensureAccessTokenForCms();
     }
+    function fetchOrderList() {
+      if (global.DashboardAnalyticsSnapshot && DashboardAnalyticsSnapshot.fetchWithAuth) {
+        return DashboardAnalyticsSnapshot.fetchWithAuth(listUrl, {
+          headers: cid ? { 'X-TTMenus-Client-Id': cid } : undefined
+        });
+      }
+      return fetch(listUrl, {
+        method: 'GET',
+        credentials: 'include',
+        headers: orderHeaders()
+      }).then(function (res) {
+        return res.json().then(function (body) {
+          return { ok: res.ok, status: res.status, data: body };
+        });
+      });
+    }
+
     return ready
-      .then(fetchOrders)
-      .then(function (result) {
+      .then(function () {
+        return Promise.all([fetchOrders(), fetchOrderList().catch(function () { return null; })]);
+      })
+      .then(function (pair) {
+        var result = pair[0];
+        var listed = pair[1];
         if (!result || !result.ok) {
           var why =
             result && result.data && (result.data.error || result.data.message)
@@ -2260,8 +2775,11 @@
           setMetricPanel('insightsCustomers', customersHtml((shell() && shell()._insightsData) || {}, null));
           return;
         }
-        applyOrderStats(result.data || {});
         var got = result.data || {};
+        if (listed && listed.ok && listed.data && Array.isArray(listed.data.orders)) {
+          got.locationOrders = listed.data.orders;
+        }
+        applyOrderStats(got);
         if (period && period.from && period.to && (got.rangeStart !== period.from || got.rangeEnd !== period.to)) {
           var host = document.getElementById('insightsOrders');
           if (host) {
@@ -2560,7 +3078,20 @@
     if (!(data.rows || []).length) add(['None recorded']);
 
     section('Traffic channels');
-    nameRows(data.trafficChannels || data.channels, 'Channel', 'Visits');
+    (function () {
+      var channelRows = withQrRestaurants(data.trafficChannels || data.channels, data);
+      add(['Channel', 'Visits']);
+      if (!channelRows.length) {
+        add(['None recorded', '']);
+        return;
+      }
+      channelRows.forEach(function (row) {
+        add([row.name, row.count]);
+        (row.items || []).forEach(function (place) {
+          add(['  ' + place.name, place.count]);
+        });
+      });
+    })();
     section('Traffic sources');
     nameRows(data.sources, 'Source', 'Visits');
     section('Campaigns');
@@ -2579,19 +3110,19 @@
 
     section('Menu items');
     add(['Menu item', 'Views']);
-    var dishes = (cleanNamedRows(data.dishes) || []).filter(function (row) {
-      return !isRankingNoise(row.name);
-    });
+    var menuRoot = shell();
+    var dishes = (menuRoot && menuRoot._menuDishes) || dishesForMenu(data.dishes, (menuRoot && menuRoot._menuCatalog) || {});
     if (!dishes.length) add(['None recorded', '']);
     dishes.forEach(function (row) {
       add([row.name, row.count]);
+      (row.items || []).forEach(function (place) {
+        add(['  ' + place.name, place.count]);
+      });
     });
 
     section('Search terms');
     add(['Search term', 'Searches']);
-    var terms = (cleanNamedRows(searchTerms(data)) || []).filter(function (row) {
-      return !isRankingNoise(row.name);
-    });
+    var terms = guestSearchTerms(data);
     if (!terms.length) add(['None recorded', '']);
     terms.forEach(function (row) {
       add([row.name, row.count]);
@@ -2627,8 +3158,20 @@
       add([formatHourAmPm(row.name), row.count]);
     });
 
-    section('Locations chosen');
-    nameRows(data.locations, 'Location', 'Selections');
+    section('By restaurant');
+    (function () {
+      var orderStats = (shell() && shell()._orderStats) || {};
+      var places = behaviourLocations(data, (shell() && shell()._menuDishes) || []);
+      attachTickets(places, ticketsByRestaurant(orderStats.locationOrders, orderStats, data));
+      add(['Restaurant', 'Visits', 'Item views', 'Open tickets', 'Unconfirmed value']);
+      if (!places.length) {
+        add(['None recorded', '', '', '', '']);
+        return;
+      }
+      places.forEach(function (row) {
+        add([row.name, row.visits, row.views, row.open || 0, row.openValue || 0]);
+      });
+    })();
 
     var funnel = data.observedFunnel || {};
     section('Ordering funnel');

@@ -7,8 +7,12 @@
 <div class="menu-header__title-row menu-item-title-row">
   {{- if index . "layoutSwitch" }}
   <div class="menu-layout-switch" role="group" aria-label="Menu layout">
-    <button type="button" class="menu-layout-switch__choice" data-menu-layout-choice="list" onclick="window.setMenuLayout('list')" aria-pressed="false">List</button>
-    <button type="button" class="menu-layout-switch__choice" data-menu-layout-choice="grid" onclick="window.setMenuLayout('grid')" aria-pressed="false">Grid</button>
+    <button type="button" class="menu-layout-switch__choice" data-menu-layout-choice="list" onclick="window.setMenuLayout('list')" aria-pressed="false" aria-label="List">
+      <i class="fa fa-list" aria-hidden="true"></i>
+    </button>
+    <button type="button" class="menu-layout-switch__choice" data-menu-layout-choice="grid" onclick="window.setMenuLayout('grid')" aria-pressed="false" aria-label="Grid">
+      <i class="fa fa-th-large" aria-hidden="true"></i>
+    </button>
   </div>
   {{- end }}
 

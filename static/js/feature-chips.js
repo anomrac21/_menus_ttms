@@ -113,7 +113,8 @@
   }
 
   function onLoaderHidden() {
-    runTitlesIntroAll();
+    /* Titles stay collapsed. Expanding them after the loader, then shrinking
+       them, shifts the hero and every other chip row on the page. */
   }
 
   document.addEventListener('click', function (e) {

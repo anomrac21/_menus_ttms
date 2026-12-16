@@ -242,8 +242,8 @@
 
     var title = picker.querySelector('.location-picker__title');
     if (title) {
-      var selectedTitle = title.getAttribute('data-title-selected') || 'Your location';
-      var chooseTitle = title.getAttribute('data-title-choose') || 'Choose your location';
+      var selectedTitle = title.getAttribute('data-title-selected') || 'Location';
+      var chooseTitle = title.getAttribute('data-title-choose') || 'Choose a location';
       title.textContent = enable ? chooseTitle : selectedTitle;
     }
 
@@ -507,7 +507,8 @@
       document.dispatchEvent(
         new CustomEvent('ttms:location-selected', {
           detail: {
-            name: data.address || '',
+            name: data.city || data.address || '',
+            city: data.city || '',
             address: data.address || '',
             whatsapp: data.whatsapp || '',
             slug: data.slug || '',

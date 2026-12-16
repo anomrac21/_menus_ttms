@@ -46,6 +46,9 @@ class TTMSAnalytics {
       this.setCustomDimensions();
       this.captureCampaignAttribution();
       this.trackTrafficChannel();
+      if (!document.documentElement.classList.contains('ttms-dash-pending')) {
+        this.trackLocationSelection({});
+      }
       this.trackPageEngagement();
       this.observeAdImpressions();
       this.setupScrollTracking();
@@ -155,13 +158,80 @@ class TTMSAnalytics {
     }
 
     const channel = this.classifyTrafficChannel();
+    let label = channel;
+    if (channel === 'QR code (in restaurant)') {
+      const place = this.qrRestaurantLabel();
+      if (place) label = channel + ' — ' + place;
+    }
     try {
-      sessionStorage.setItem(storageKey, JSON.stringify({ at: now, channel }));
+      sessionStorage.setItem(storageKey, JSON.stringify({ at: now, channel: label }));
     } catch (e) {
       /* ignore */
     }
-    this.trackEvent('Traffic', 'Channel', channel);
-    console.log('🧭 Traffic channel tracked:', channel);
+    this.trackEvent('Traffic', 'Channel', label);
+    console.log('🧭 Traffic channel tracked:', label);
+  }
+
+  /**
+   * Restaurant named on a QR visit. utm_content is the location slug from the dashboard QR.
+   * The " — " separator must match analytics-service traffic.go.
+   */
+  qrRestaurantLabel() {
+    let params;
+    try {
+      params = new URLSearchParams(window.location.search || '');
+    } catch (e) {
+      params = new URLSearchParams();
+    }
+    const content = (params.get('utm_content') || params.get('mtm_content') || params.get('pk_content') || '').trim();
+    const locs = (window.MENU_CONFIG && Array.isArray(window.MENU_CONFIG.locations)) ? window.MENU_CONFIG.locations : [];
+    const slugOf = (loc) => String((loc && loc.slug) || '').trim().toLowerCase();
+    const bySlug = (slug) => locs.find((loc) => slug && slugOf(loc) === slug) || null;
+    let match = bySlug(content.toLowerCase());
+    if (!match) {
+      const pathSlug = String(window.location.pathname || '').split('/').filter(Boolean)[0] || '';
+      match = bySlug(pathSlug.toLowerCase());
+    }
+    if (!match && locs.length === 1) match = locs[0];
+    let label = '';
+    if (match) label = String(match.city || match.address || match.slug || '').trim();
+    if (!label && content) {
+      label = content.replace(/[-_]+/g, ' ').replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+    }
+    return label.replace(/\s+/g, ' ').replace(/—/g, '-').trim().slice(0, 80);
+  }
+
+  /**
+   * Restaurant for this visit: QR/path slug, the menu's selected location, or the saved location picker.
+   */
+  visitRestaurantLabel() {
+    const fromLanding = this.qrRestaurantLabel();
+    if (fromLanding) return fromLanding;
+    const locs = (window.MENU_CONFIG && Array.isArray(window.MENU_CONFIG.locations)) ? window.MENU_CONFIG.locations : [];
+    const labelOf = (loc) => String((loc && (loc.city || loc.address || loc.slug)) || '').trim();
+    let slug = '';
+    try {
+      const marked = document.querySelector('[data-home-menu-api][data-location-slug]');
+      slug = marked ? String(marked.getAttribute('data-location-slug') || '').trim().toLowerCase() : '';
+    } catch (e) {
+      slug = '';
+    }
+    if (slug) {
+      const match = locs.find((loc) => String((loc && loc.slug) || '').trim().toLowerCase() === slug);
+      if (match) return labelOf(match);
+    }
+    try {
+      const address = localStorage.getItem('ttmenus_location_picker_address') || '';
+      const index = parseInt(localStorage.getItem('ttmenus_location_picker_index') || '', 10);
+      if (address) {
+        const match = locs.find((loc) => loc && (loc.address === address || loc.city === address));
+        if (match) return labelOf(match);
+      }
+      if (locs[index]) return labelOf(locs[index]);
+    } catch (e) {
+      /* storage unavailable */
+    }
+    return '';
   }
 
   /**
@@ -278,10 +348,16 @@ class TTMSAnalytics {
    * Track menu item view
    */
   trackMenuItemView(itemData) {
-    const itemName = itemData.title || itemData.name || 'Unknown Item';
+    let itemName = String((itemData && (itemData.title || itemData.name)) || '').trim();
+    if (!itemName || itemName === 'Unknown Item' || itemName.length > 120) return;
+    if (/^(https?:)?\/\//.test(itemName) || itemName.charAt(0) === '/') return;
     const itemUrl = itemData.url || itemData.permalink || window.location.pathname;
     const category = itemData.category || 'Uncategorized';
     const price = itemData.price || 0;
+    const place = this.visitRestaurantLabel();
+    if (place && itemName.indexOf(' — ' + place) === -1) {
+      itemName = itemName + ' — ' + place;
+    }
 
     this.trackEvent('Menu', 'Item View', itemName, price);
     
@@ -298,9 +374,9 @@ class TTMSAnalytics {
     const itemName = itemData.title || itemData.name || 'Unknown Item';
     const basePrice = itemData.price || 0;
     const category = itemData.category || 'Uncategorized';
-
-    // Track as event
-    this.trackEvent('Cart', 'Add Item', itemName, totalPrice);
+    const place = this.visitRestaurantLabel();
+    const eventName = place && itemName.indexOf(' — ' + place) === -1 ? itemName + ' — ' + place : itemName;
+    this.trackEvent('Cart', 'Add Item', eventName, totalPrice);
     
     // Track as ecommerce action (if using Matomo ecommerce)
     _paq.push(['addEcommerceItem',
@@ -342,8 +418,9 @@ class TTMSAnalytics {
       tableNumber = null
     } = orderData;
 
-    // Track as event
-    this.trackEvent('Order', 'Submit', orderMode, totalAmount);
+    const place = this.visitRestaurantLabel() || (location && location !== 'unknown' ? String(location) : '');
+    const orderLabel = place ? orderMode + ' — ' + place : orderMode;
+    this.trackEvent('Order', 'Submit', orderLabel, totalAmount);
     
     // Track as ecommerce order
     const orderId = 'order_' + Date.now();
@@ -370,15 +447,34 @@ class TTMSAnalytics {
    * Track location selection
    */
   trackLocationSelection(locationData) {
-    const locationName = locationData.name || locationData.address || 'Unknown Location';
-    const whatsapp = locationData.whatsapp || '';
-    
+    locationData = locationData || {};
+    const locs = (window.MENU_CONFIG && Array.isArray(window.MENU_CONFIG.locations)) ? window.MENU_CONFIG.locations : [];
+    const slug = String(locationData.slug || '').trim().toLowerCase();
+    const city = String(locationData.city || '').trim();
+    const address = String(locationData.address || '').trim();
+    const given = String(locationData.name || '').trim();
+    const match = locs.find((loc) => {
+      if (!loc) return false;
+      if (slug && String(loc.slug || '').toLowerCase() === slug) return true;
+      if (city && loc.city === city) return true;
+      if (address && loc.address === address) return true;
+      if (given && (loc.city === given || loc.address === given || String(loc.slug || '').toLowerCase() === given.toLowerCase())) return true;
+      return false;
+    });
+    const locationName = (match && (match.city || match.address || match.slug)) || city || this.visitRestaurantLabel() || given || address;
+    if (!locationName || locationName === 'Unknown Location') return;
+    const storageKey = 'ttms_location_tracked';
+    const now = Date.now();
+    try {
+      const prev = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
+      if (prev && prev.name === locationName && now - prev.at < 30 * 60 * 1000) return;
+      sessionStorage.setItem(storageKey, JSON.stringify({ at: now, name: locationName }));
+    } catch (e) {
+      /* ignore */
+    }
     this.trackEvent('Location', 'Select', locationName);
-    
-    // Save for order tracking
     _paq.push(['setCustomVariable', 5, 'SelectedLocation', locationName, 'visit']);
-    
-    console.log('📍 Location selection tracked:', { locationName, whatsapp });
+    console.log('📍 Location selection tracked:', { locationName });
   }
 
   /**

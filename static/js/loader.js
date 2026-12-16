@@ -7,8 +7,10 @@ let hideFinishTimer = null;
 let hideForceTimer = null;
 let loaderGeneration = 0;
 let loaderHasHiddenOnce = false;
-/** Minimum time loader stays visible so morph, chips, and logo pop can play. */
-var LOADER_MIN_VISIBLE_MS = 3000;
+/** Full splash, including the exit, lasts 1.66s. */
+var LOADER_PLAY_MS = 1660;
+var LOADER_EXIT_MS = 280;
+var LOADER_MIN_VISIBLE_MS = LOADER_PLAY_MS - LOADER_EXIT_MS;
 var loaderShownAt = 0;
 
 function forceHideLoaderElement(loader) {
@@ -512,7 +514,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function staggerLoaderFeatures() {
         var chips = loader.querySelectorAll('.loader-features .loader-feature');
-        var gapMs = 150;
+        var gapMs = 55;
         for (var i = 0; i < chips.length; i++) {
             (function (chip, index) {
                 var id = setTimeout(function () {
@@ -528,9 +530,9 @@ document.addEventListener('DOMContentLoaded', function() {
         // Location fanfare first, then each feature chip one-by-one.
         revealTimer = setTimeout(function () {
             loader.classList.add('loader-ready');
-            var featuresDelay = setTimeout(staggerLoaderFeatures, 220);
+            var featuresDelay = setTimeout(staggerLoaderFeatures, 80);
             featureRevealTimers.push(featuresDelay);
-        }, 320);
+        }, 160);
         if (!loaderIsVerified()) return;
         // Hold full TTMenus mark, then hand the stage to the client logo.
         morphTimer = setTimeout(function () {
@@ -540,7 +542,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 menuImage.classList.add('is-popping');
             }
             loader.classList.add('loader-morph');
-        }, 480);
+        }, 240);
     }
 
     if (typeof barba === 'undefined') {
@@ -559,7 +561,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if (footerBtns) footerBtns.classList.add('visible');
             setTimeout(function () {
                 forceHideLoaderElement(loader);
-            }, 600);
+            }, LOADER_EXIT_MS);
         }, noBarbaWait);
         return;
     }
@@ -712,7 +714,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if (gen !== loaderGeneration) return;
             forceHideLoaderElement(loader);
             isHidingLoader = false;
-        }, 600);
+        }, LOADER_EXIT_MS);
 
         const footerBtns = document.getElementById('footerBtns');
         if (footerBtns) {

@@ -151,6 +151,57 @@ function initLocationsSettings() {
       function slugifyLocationPart(value) {
         return locStr(value).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
       }
+      function locationMenuUrl(loc) {
+        var slug = locStr(loc && loc.slug);
+        var multi = !!(window.MENU_CONFIG && window.MENU_CONFIG.multiLocationMenus);
+        var origin = (window.location && window.location.origin) || '';
+        var path = multi && slug ? '/' + slug + '/' : '/';
+        var query = 'utm_source=qr&utm_medium=qr';
+        if (slug) query += '&utm_content=' + encodeURIComponent(slug);
+        return origin + path + '?' + query;
+      }
+      function locationQrFileName(loc) {
+        var slug = locStr(loc && loc.slug) || slugifyLocationPart(loc && loc.city) || 'location';
+        return slug + '-qr.png';
+      }
+      function paintLocationQrImages(root) {
+        if (typeof qrcode !== 'function') return;
+        (root || document).querySelectorAll('[data-location-qr-url]').forEach(function(img) {
+          if (!img || img.tagName !== 'IMG') return;
+          var url = img.getAttribute('data-location-qr-url');
+          if (!url || img.getAttribute('src')) return;
+          try {
+            var qr = qrcode(0, 'M');
+            qr.addData(url);
+            qr.make();
+            img.src = qr.createDataURL(4, 8);
+          } catch (e) { /* leave the image empty */ }
+        });
+      }
+      function downloadLocationQr(url, fileName) {
+        if (!url || typeof qrcode !== 'function') return;
+        var qr = qrcode(0, 'M');
+        qr.addData(url);
+        qr.make();
+        var gif = qr.createDataURL(8, 16);
+        var image = new Image();
+        image.onload = function() {
+          var canvas = document.createElement('canvas');
+          var scale = Math.max(1, Math.ceil(512 / image.width));
+          canvas.width = image.width * scale;
+          canvas.height = image.height * scale;
+          var ctx = canvas.getContext('2d');
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+          var link = document.createElement('a');
+          link.href = canvas.toDataURL('image/png');
+          link.download = fileName || 'location-qr.png';
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+        };
+        image.src = gif;
+      }
       function uniqueLocationSlug(city, address, ignoreIndex) {
         var base = slugifyLocationPart(city) || slugifyLocationPart(address) || 'location';
         var used = {};
@@ -401,16 +452,33 @@ function initLocationsSettings() {
             '</p>' +
             locationOrderingCardHtml(orderingFlags) +
             '</div>' +
-            '<div class="dashboard-settings-location-card-actions">' +
-            '<button type="button" class="btn-dash btn-dash-secondary btn-settings-location-edit" data-index="' + index + '"><i class="fa fa-pencil" aria-hidden="true"></i> Edit</button>' +
-            '<button type="button" class="btn-dash btn-dash-secondary btn-settings-location-delete" data-index="' + index + '" aria-label="Remove location"><i class="fa fa-trash" aria-hidden="true"></i></button>' +
-            '</div>';
+            (function() {
+              var qrUrl = locationMenuUrl(loc);
+              var qrName = locStr(loc.city) || locStr(loc.address) || 'location';
+              var fileName = locationQrFileName(loc);
+              return '<div class="dashboard-settings-location-side">' +
+                '<div class="dashboard-settings-location-card-actions">' +
+                '<button type="button" class="btn-dash btn-dash-secondary btn-settings-location-edit" data-index="' + index + '"><i class="fa fa-pencil" aria-hidden="true"></i> Edit</button>' +
+                '<button type="button" class="btn-dash btn-dash-secondary btn-settings-location-delete" data-index="' + index + '" aria-label="Remove location"><i class="fa fa-trash" aria-hidden="true"></i></button>' +
+                '</div>' +
+                '<div class="dashboard-settings-location-qr">' +
+                '<img class="dashboard-settings-location-qr-img" alt="QR code for ' + locAttr(qrName) + '" width="104" height="104" data-location-qr-url="' + locAttr(qrUrl) + '">' +
+                '<a class="dashboard-settings-location-qr-url" href="' + locAttr(qrUrl) + '">' + locAttr(qrUrl) + '</a>' +
+                '<button type="button" class="btn-dash btn-dash-secondary btn-settings-location-qr-download" data-location-qr-url="' + locAttr(qrUrl) + '" data-location-qr-file="' + locAttr(fileName) + '" aria-label="Download QR code for ' + locAttr(qrName) + '"><i class="fa fa-download" aria-hidden="true"></i> Download</button>' +
+                '</div></div>';
+            })();
           listEl.appendChild(card);
           if (image) paintLocationImageInto(card.querySelector('[data-location-image]'), image);
+          paintLocationQrImages(card);
         });
         listEl.querySelectorAll('.btn-settings-location-edit').forEach(function(btn) {
           btn.addEventListener('click', function() {
             openLocationModal(parseInt(btn.getAttribute('data-index'), 10));
+          });
+        });
+        listEl.querySelectorAll('.btn-settings-location-qr-download').forEach(function(btn) {
+          btn.addEventListener('click', function() {
+            downloadLocationQr(btn.getAttribute('data-location-qr-url'), btn.getAttribute('data-location-qr-file'));
           });
         });
         listEl.querySelectorAll('.btn-settings-location-delete').forEach(function(btn) {

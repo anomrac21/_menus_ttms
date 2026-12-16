@@ -159,15 +159,10 @@
 }
 
 .footer-settings-layout__toggle {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
     gap: 0.35rem;
-}
-
-@media (max-width: 768px) {
-    .footer-settings-layout__toggle {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
 }
 
 @media (min-width: 769px) {
@@ -178,12 +173,15 @@
 
 .footer-settings-layout__choice {
     display: inline-flex;
+    flex: 1 1 0;
     align-items: center;
     justify-content: center;
-    gap: 0.4rem;
+    gap: 0.35rem;
+    min-width: 0;
     min-height: 2.4rem;
     margin: 0;
-    padding: 0.4rem 0.6rem;
+    padding: 0.4rem 0.45rem;
+    white-space: nowrap;
     border: 1px solid color-mix(in srgb, var(--scheme-white) 16%, transparent);
     border-radius: 0.75rem;
     background: color-mix(in srgb, var(--scheme-white) 6%, transparent);
@@ -287,12 +285,9 @@
     border: none;
     background: transparent;
     background-image: none !important;
-    opacity: 0;
-    pointer-events: none;
-    transform: translateY(110%);
-    transition:
-        opacity 0.34s ease,
-        transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
 }
 
 #footerBtns.footer-dock.visible {

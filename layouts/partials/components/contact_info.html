@@ -29,13 +29,16 @@
     <div class="location-picker__header">
       <button type="button" class="reel-collapse-btn location-picker__collapse" data-reel-collapse="contact" aria-expanded="false" aria-controls="locationPickerBody" aria-label="Show location details">
         <span class="reel-collapse-btn__chevron" aria-hidden="true"></span>
-        <span class="location-picker__title">{{ if le $locationCount 1 }}Our location{{ else }}Your location{{ end }}</span>
+        <span class="location-picker__title" data-title-selected="Location" data-title-choose="Choose a location">Location</span>
         {{- with $currentLocation.city -}}
         <span class="location-picker__collapse-meta">{{ . }}</span>
         {{- end -}}
       </button>
       {{- if gt $locationCount 1 -}}
-      <a class="location-picker__change-btn" id="locationPickerChangeBtn" href="/">Change location</a>
+      <a class="location-picker__change-btn" id="locationPickerChangeBtn" href="/" aria-label="Change location">
+        <span class="location-picker__change-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.2" fill="currentColor"/></svg></span>
+        <span class="location-picker__change-label">Change location</span>
+      </a>
       {{- end -}}
     </div>
 

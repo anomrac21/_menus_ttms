@@ -360,8 +360,7 @@
     track.querySelectorAll('.menu-reels-slide--section-title[data-promo-section]').forEach(function (el) {
       push(el);
     });
-    Array.from(track.querySelectorAll('.ads-reels-slide'))
-      .filter(isVisibleReelSlide)
+    Array.from(track.querySelectorAll('article.ads-reels-slide:not(.menu-ad-scroll-end)'))
       .sort(function (a, b) {
         return (
           (parseInt(a.getAttribute('data-catalog-index'), 10) || 0) -
@@ -582,7 +581,7 @@
 
     mountBottomAdsInTrack(track);
 
-    if (restoreScrollY != null) {
+    if (restoreScrollY != null && (window.scrollY || 0) > 8) {
       var y = restoreScrollY;
       var anchor = anchorSlide;
       var top = anchor && anchor.isConnected ? slideScrollTop(track, anchor) : Math.max(0, y);
@@ -1784,11 +1783,10 @@
   }
 
   function bindMenuLayoutToggle() {
-    var saved = 'grid';
-    try {
-      var stored = localStorage.getItem(MENU_LAYOUT_KEY);
-      if (stored === 'list' || stored === 'grid' || stored === 'mobile') saved = stored;
-    } catch (err) {}
+    var saved = document.documentElement.getAttribute('data-menu-layout');
+    if (saved !== 'list' && saved !== 'grid' && saved !== 'mobile') {
+      saved = window.matchMedia('(max-width: 768px)').matches ? 'mobile' : 'grid';
+    }
     applyMenuLayout(saved);
     document.addEventListener('click', function (event) {
       var btn = event.target && event.target.closest ? event.target.closest('[data-menu-layout-choice]') : null;

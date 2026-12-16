@@ -277,7 +277,9 @@
     function trackLocationDetail(detail) {
       if (!detail || !window.ttmsAnalytics) return;
       window.ttmsAnalytics.trackLocationSelection({
-        name: detail.name || detail.address || '',
+        name: detail.city || detail.name || detail.address || '',
+        city: detail.city || '',
+        slug: detail.slug || '',
         address: detail.address || '',
         whatsapp: detail.whatsapp || '',
         lat: detail.lat,

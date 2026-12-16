@@ -15,6 +15,7 @@
       <button type="button" class="dashboard-orders-hub-tab" role="tab" data-analytics-days="7" aria-selected="false">7 days</button>
       <button type="button" class="dashboard-orders-hub-tab is-active" role="tab" data-analytics-days="30" aria-selected="true">30 days</button>
       <button type="button" class="dashboard-orders-hub-tab" role="tab" data-analytics-days="90" aria-selected="false">90 days</button>
+      <button type="button" class="dashboard-orders-hub-tab" role="tab" data-analytics-days="custom" aria-selected="false">Custom</button>
     </div>
     <form class="dashboard-analytics-range" id="dashboardAnalyticsRange">
       <label class="dashboard-analytics-range-field">From
@@ -195,6 +196,8 @@
         <span class="dashboard-analytics-card-delta" id="deltaInsightsOrderClicks" hidden></span>
       </div>
     </div>
+    <h3 class="dashboard-notify-subsection-title">By restaurant</h3>
+    <div id="insightsLocations"></div>
     <h3 class="dashboard-notify-subsection-title">Ordering funnel</h3>
     <p class="dashboard-analytics-subtitle">Observed menu events. Order submit clicks are not confirmed sales.</p>
     <div id="insightsObservedFunnel"></div>
@@ -206,8 +209,6 @@
     <div id="insightsHours"></div>
     <h3 class="dashboard-notify-subsection-title">Returning visitors</h3>
     <p id="insightsReturning" class="dashboard-analytics-subtitle"></p>
-    <h3 class="dashboard-notify-subsection-title">Locations chosen on the menu</h3>
-    <div id="insightsLocations"></div>
   </div>
 
   <div class="insights-panel" data-insights-panel="promotions" hidden>

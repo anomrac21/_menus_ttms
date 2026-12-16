@@ -11072,34 +11072,45 @@ body.menu-item-edit-modal-open {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem 1rem;
+  gap: 0.65rem 0.75rem;
   margin: 0.9rem 0 1rem;
 }
 
 .dashboard-analytics-range-bar .dashboard-analytics-period-tabs {
+  width: auto;
+  flex: 1 1 100%;
   margin: 0;
-  flex: 1 1 16rem;
 }
 
 .dashboard-analytics-range {
   display: flex;
-  flex-wrap: wrap;
+  flex: 1 1 0;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 0.45rem 0.55rem;
+  min-width: 0;
+  margin-left: 0;
 }
 
 .dashboard-analytics-range-field {
   display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
+  flex: 1 1 0;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
   color: color-mix(in srgb, var(--dash-ink) 72%, transparent);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .dashboard-analytics-range-field input {
   color-scheme: dark;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
   min-height: 2.15rem;
   padding: 0.28rem 0.55rem;
   border-radius: 999px;
@@ -11133,6 +11144,10 @@ body.menu-item-edit-modal-open {
 }
 
 .dashboard-analytics-export {
+  margin-left: 0;
+}
+
+.dashboard-analytics-range-bar .dashboard-analytics-export {
   margin-left: auto;
 }
 
@@ -15308,6 +15323,117 @@ button.dashboard-settings-panel-toggle:focus-visible {
   pointer-events: none;
 }
 
+.dashboard-locations-page-panel .dashboard-settings-location-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  justify-content: stretch;
+  gap: 0.75rem 0.85rem;
+}
+
+.dashboard-locations-page-panel .dashboard-settings-location-card-photo {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.dashboard-locations-page-panel .dashboard-settings-location-card-main {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.dashboard-locations-page-panel .dashboard-settings-location-side {
+  grid-column: 3;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  width: min(16rem, 100%);
+}
+
+.dashboard-locations-page-panel .dashboard-settings-location-card-actions {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.dashboard-settings-location-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 0 0 auto;
+}
+
+.dashboard-settings-location-qr-img {
+  display: block;
+  box-sizing: border-box;
+  width: 6.5rem;
+  height: 6.5rem;
+  padding: 0.3rem;
+  border-radius: 0.45rem;
+  background: #fff;
+  image-rendering: pixelated;
+}
+
+.dashboard-settings-location-qr .btn-dash {
+  width: 6.5rem;
+  min-height: 1.85rem;
+  justify-content: center;
+  padding: 0.25rem 0.4rem;
+  font-size: 0.72rem;
+}
+
+.dashboard-settings-location-qr-url {
+  display: block;
+  margin: 0;
+  max-width: 16rem;
+  font-size: 0.68rem;
+  line-height: 1.35;
+  text-align: center;
+  word-break: break-all;
+  color: var(--dash-ink-muted, var(--dash-info));
+}
+
+.dashboard-settings-location-qr-url:hover {
+  color: var(--dash-ink);
+}
+
+@media (max-width: 640px) {
+  .dashboard-locations-page-panel .dashboard-settings-location-card {
+    grid-template-columns: minmax(0, 1fr);
+    justify-content: start;
+  }
+
+  .dashboard-locations-page-panel .dashboard-settings-location-card-photo,
+  .dashboard-locations-page-panel .dashboard-settings-location-card-main,
+  .dashboard-locations-page-panel .dashboard-settings-location-side {
+    grid-column: 1;
+  }
+
+  .dashboard-locations-page-panel .dashboard-settings-location-card-main {
+    grid-row: 1;
+  }
+
+  .dashboard-locations-page-panel .dashboard-settings-location-card-photo {
+    grid-row: 1;
+  }
+
+  .dashboard-locations-page-panel .dashboard-settings-location-card:has(.dashboard-settings-location-card-photo) .dashboard-settings-location-card-main {
+    grid-row: 2;
+  }
+
+  .dashboard-locations-page-panel .dashboard-settings-location-side {
+    grid-row: 2;
+    justify-self: start;
+  }
+
+  .dashboard-locations-page-panel .dashboard-settings-location-card:has(.dashboard-settings-location-card-photo) .dashboard-settings-location-side {
+    grid-row: 3;
+  }
+}
+
 .dashboard-settings-location-card-actions {
   display: flex;
   gap: 0.35rem;
@@ -18688,6 +18814,8 @@ html.dashboard-edit-embed-panel .dashboard-edit-form-loading.is-visible {
 }
 
 .insights-shell--premium {
+  container-type: inline-size;
+  container-name: insights;
   position: relative;
   overflow: visible;
   border-color: color-mix(in srgb, var(--dash-warning, #d4a017) 28%, transparent);
@@ -19273,6 +19401,33 @@ html.dashboard-edit-embed-panel .dashboard-edit-form-loading.is-visible {
 .insights-table th:last-child,
 .insights-table td:last-child {
   text-align: right;
+}
+
+.insights-channel-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.insights-channel-toggle .fa {
+  font-size: 0.7rem;
+  transition: transform 0.15s ease;
+}
+
+.insights-channel-toggle[aria-expanded="true"] .fa {
+  transform: rotate(90deg);
+}
+
+.insights-channel-place td:first-child {
+  padding-left: 1.6rem;
+  color: var(--dashboard-muted, #6b7280);
 }
 
 .insights-promo-summary {

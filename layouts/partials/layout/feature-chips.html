@@ -43,7 +43,7 @@
 
 {{- $menuDetail := "Browse the full menu and search for dishes." -}}
 
-<ul class="loader-features{{ with $chipClass }} {{ . }}{{ end }}{{ if $expandable }} loader-features--expandable is-titles-in{{ end }}"{{ with $listId }} id="{{ . }}"{{ end }} aria-label="Available features">
+<ul class="loader-features{{ with $chipClass }} {{ . }}{{ end }}{{ if $expandable }} loader-features--expandable{{ end }}"{{ with $listId }} id="{{ . }}"{{ end }} aria-label="Available features">
   {{- if $expandable -}}
     {{- if $payments -}}
     <li class="loader-feature is-on{{ $inClass }}" data-feature="payments">
