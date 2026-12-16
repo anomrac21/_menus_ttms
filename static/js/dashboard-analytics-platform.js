@@ -1063,12 +1063,11 @@
     }).length;
   }
 
-  function promoCount(data) {
-    data = data || {};
-    var impressions = Number(data.promotionImpressions) || 0;
-    var clicks = Number(data.promotionClicks) || 0;
-    if (impressions || clicks) return impressions || clicks;
-    return cleanPromotionRows(Array.isArray(data.promotions) ? data.promotions : []).length;
+  function promoCount() {
+    var root = shell();
+    var catalog = root && Array.isArray(root._promoCatalog) ? root._promoCatalog : null;
+    if (!catalog) return 0;
+    return catalog.length;
   }
 
   function navCountMap(data, orders) {
@@ -1093,6 +1092,7 @@
   function paintNavCounts(data, orders) {
     var map = navCountMap(data, orders);
     Object.keys(map).forEach(function (id) {
+      if (id === 'promotions' && !(shell() && Array.isArray(shell()._promoCatalog))) return;
       var el = document.querySelector('#insightsNav [data-insights-count="' + id + '"]');
       if (!el) return;
       var n = Number(map[id]) || 0;
@@ -1690,6 +1690,7 @@
         return catalog;
       })
       .catch(function () {
+        if (root) root._promoCatalog = [];
         return [];
       });
   }
@@ -1733,44 +1734,16 @@
       return b.impressions + b.clicks - (a.impressions + a.clicks) || a.title.localeCompare(b.title);
     });
 
-    var rawImpressions = Number(data.promotionImpressions) || 0;
-    var rawClicks = Number(data.promotionClicks) || 0;
     var prev = data.previous || {};
     var prevImpressions = Number(prev.promotionImpressions) || 0;
     var prevClicks = Number(prev.promotionClicks) || 0;
     if (!cards.length) {
-      var emptyBits = [
-        [
-          'Impressions',
-          count(rawImpressions),
-          Object.assign(
-            { id: 'metricPromoImpressions', animate: rawImpressions },
-            deltaOpts(percentChange(rawImpressions, prevImpressions), rawImpressions)
-          )
-        ],
-        [
-          'Clicks',
-          count(rawClicks),
-          Object.assign(
-            { id: 'metricPromoClicks', animate: rawClicks },
-            deltaOpts(percentChange(rawClicks, prevClicks), rawClicks)
-          )
-        ]
-      ];
-      var htmlEmpty =
-        metricCards(emptyBits) +
-        '<p class="insights-promo-summary">Promotions with images from this menu will show here with previews and click stats.</p>';
-      if (rawImpressions || rawClicks) {
-        htmlEmpty +=
-          '<p class="dashboard-analytics-subtitle">' +
-          escapeHtml(count(rawImpressions)) +
-          ' promotion impressions and ' +
-          escapeHtml(count(rawClicks)) +
-          ' clicks were tracked, but none matched a menu promotion or item promotion that has an image yet.</p>';
-      }
-      htmlEmpty +=
-        '<p class="dashboard-analytics-subtitle">Add a promotion under Promotion settings, or attach a promotion image on a menu item. Page titles and checkout events are not listed here.</p>';
-      return { html: htmlEmpty, bits: emptyBits };
+      return {
+        html:
+          '<p class="insights-promo-summary">No promotions with images are published on this menu yet.</p>' +
+          '<p class="dashboard-analytics-subtitle">Add a promotion under Promotion settings, or attach a promotion image on a menu item.</p>',
+        bits: []
+      };
     }
 
     var trackedImpressions = cards.reduce(function (sum, row) {
@@ -3132,21 +3105,23 @@
     add(['Name', 'Impressions', 'Clicks', 'Click rate']);
     var promoStats = cleanPromotionRows(Array.isArray(data.promotions) ? data.promotions : []);
     var listed = {};
-    if (!promoStats.length && !catalog.length) add(['None recorded', '', '', '']);
-    promoStats.forEach(function (row) {
-      listed[normalizePromoKey(row.name)] = true;
-      add([row.name, row.impressions, row.clicks, row.impressions ? row.clickRate + '%' : '']);
-    });
-    catalog.forEach(function (promo) {
+    var promoImpressions = 0;
+    var promoClicks = 0;
+    var promoCatalog = Array.isArray(catalog) && catalog.length
+      ? catalog
+      : (shell() && shell()._promoCatalog) || [];
+    if (!promoCatalog.length) add(['None recorded', '', '', '']);
+    promoCatalog.forEach(function (promo) {
       var key = normalizePromoKey(promo && promo.title);
       if (!key || listed[key]) return;
-      var stats = matchPromoStats(promo.title, promoStats);
-      if (stats.impressions || stats.clicks) return;
       listed[key] = true;
-      add([promo.title, 0, 0, '']);
+      var stats = matchPromoStats(promo.title, promoStats);
+      promoImpressions += stats.impressions;
+      promoClicks += stats.clicks;
+      add([promo.title, stats.impressions, stats.clicks, stats.impressions ? stats.clickRate + '%' : '']);
     });
-    add(['Promotion impressions', data.promotionImpressions || 0]);
-    add(['Promotion clicks', data.promotionClicks || 0]);
+    add(['Promotion impressions', promoImpressions]);
+    add(['Promotion clicks', promoClicks]);
 
     section('Hours');
     add(['Hour', 'Visits']);
