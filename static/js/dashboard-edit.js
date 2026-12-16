@@ -9372,19 +9372,17 @@ document.addEventListener('DOMContentLoaded', async function() {
             header.setAttribute('data-images-secondary', bottomSrc);
             if (topSrc) {
               topSrc = topSrc.indexOf('/') === 0 ? topSrc : '/' + topSrc;
-              var topImg = header.querySelector('a img.food, img.food.item');
+              var topImg = header.querySelector('img.food.item');
               if (topImg) topImg.setAttribute('src', topSrc);
               else {
-                var wrap = header.querySelector('a[href]:not(.menu-anchor)');
-                if (wrap) {
-                  var img = doc.createElement('img');
-                  img.className = 'food item aos-init aos-animate';
-                  img.setAttribute('data-aos', 'zoom-out');
-                  img.src = topSrc;
-                  img.alt = title;
-                  img.loading = 'lazy';
-                  wrap.appendChild(img);
-                }
+                var wrap = header.querySelector('.menu-header__link') || header.querySelector('.headerstyle') || header;
+                var img = doc.createElement('img');
+                img.className = 'food item aos-init aos-animate';
+                img.setAttribute('data-aos', 'zoom-out');
+                img.src = topSrc;
+                img.alt = '';
+                img.loading = 'lazy';
+                wrap.insertBefore(img, wrap.firstChild);
               }
             } else {
               var t = header.querySelector('a img.food, img.food.item');
@@ -12314,31 +12312,24 @@ document.addEventListener('DOMContentLoaded', async function() {
           var sectionSecondaryPath = normalizeStoredImagePath(inputSectionImageTop && inputSectionImageTop.value ? inputSectionImageTop.value : '');
           selectedElement.setAttribute('data-images-primary', sectionPrimaryPath);
           selectedElement.setAttribute('data-images-secondary', sectionSecondaryPath);
-          var topImg = selectedElement.querySelector('a img.food, img.food.item');
+          var topImg = selectedElement.querySelector('img.food.item');
           var topSrc = sectionPrimaryPath;
           if (topSrc) {
             var topPreview = resolveMenuItemImageSrcForPreview(topSrc);
             if (topImg) {
               topImg.setAttribute('data-src-path', topSrc);
               topImg.setAttribute('src', topPreview);
+              topImg.alt = '';
             } else {
-              var wrap = selectedElement.querySelector('a[href]:not(.menu-anchor)');
-              if (!wrap) {
-                var sectionLink = selectedElement.querySelector('h2 a');
-                var href = sectionLink ? sectionLink.getAttribute('href') : '#';
-                wrap = selectedElement.ownerDocument.createElement('a');
-                wrap.setAttribute('href', href);
-                var anchor = selectedElement.querySelector('.menu-anchor');
-                selectedElement.insertBefore(wrap, anchor ? anchor.nextSibling : selectedElement.firstChild);
-              }
+              var wrap = selectedElement.querySelector('.menu-header__link') || selectedElement.querySelector('.headerstyle') || selectedElement;
               var img = selectedElement.ownerDocument.createElement('img');
               img.className = 'food item aos-init aos-animate';
               img.setAttribute('data-aos', 'zoom-out');
               img.setAttribute('data-src-path', topSrc);
               img.src = topPreview;
-              img.alt = sectionTitleForPayload(selectedElement) || (inputSectionTitle ? inputSectionTitle.value : '');
+              img.alt = '';
               img.loading = 'lazy';
-              wrap.appendChild(img);
+              wrap.insertBefore(img, wrap.firstChild);
             }
           } else if (topImg) topImg.remove();
           var bottomImg = selectedElement.querySelector('.slideinimg');

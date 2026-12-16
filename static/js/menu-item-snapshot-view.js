@@ -147,6 +147,15 @@
     return String(value || '').replace(/\s+/g, ' ').trim();
   }
 
+  function undoubledTitle(value) {
+    var t = plainText(value);
+    if (t.length >= 2 && t.length % 2 === 0) {
+      var half = t.slice(0, t.length / 2);
+      if (half === t.slice(t.length / 2)) return half;
+    }
+    return t;
+  }
+
   function titleNode(card) {
     return (
       card.querySelector('.menu-item-title-text') ||
@@ -582,13 +591,28 @@
 
   function headingTextNode(el) {
     if (!el) return null;
-    for (var i = 0; i < el.childNodes.length; i++) {
-      if (el.childNodes[i].nodeType === 3 && String(el.childNodes[i].textContent || '').trim()) {
-        return el.childNodes[i];
+    var link = el.querySelector('a');
+    var host = link || el;
+    var node = null;
+    var i;
+    for (i = 0; i < host.childNodes.length; i++) {
+      if (host.childNodes[i].nodeType === 3 && String(host.childNodes[i].textContent || '').trim()) {
+        node = host.childNodes[i];
+        break;
       }
     }
-    var node = document.createTextNode('');
-    el.insertBefore(node, el.firstChild);
+    if (!node) {
+      node = document.createTextNode('');
+      host.insertBefore(node, host.firstChild);
+    }
+    if (link) {
+      var extras = [];
+      for (i = 0; i < el.childNodes.length; i++) {
+        var child = el.childNodes[i];
+        if (child !== link && child.nodeType === 3 && String(child.textContent || '').trim()) extras.push(child);
+      }
+      extras.forEach(function (extra) { extra.remove(); });
+    }
     return node;
   }
 
@@ -688,7 +712,7 @@
     if (!img) {
       img = document.createElement('img');
       img.className = 'food item menu-snapshot-section-image';
-      img.alt = plainText(item.title || item.Title);
+      img.alt = '';
       link.insertBefore(img, link.firstChild);
       created = true;
     }
@@ -719,8 +743,8 @@
         icon: header.getAttribute('data-icon') || '',
       };
     }
-    var snapTitle = plainText(item.title || item.Title);
-    if (textNode && snapTitle) textNode.textContent = snapTitle;
+    var snapTitle = undoubledTitle(item.title || item.Title);
+    if (textNode && snapTitle) textNode.textContent = snapTitle
     var summaryText = plainText(item.summary || item.Summary);
     if (summaryText) {
       if (!summary) {
