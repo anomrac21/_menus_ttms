@@ -378,6 +378,8 @@ function initLocationsSettings() {
         if (image) out.image = image;
         var loyverseStoreId = locStr(loc.loyverse_store_id);
         if (loyverseStoreId) out.loyverse_store_id = loyverseStoreId;
+        var printerName = locStr(loc.printerName);
+        if (printerName) out.printerName = printerName;
         return out;
       }
       function locationPayloadFromForm() {
@@ -409,6 +411,8 @@ function initLocationsSettings() {
         }
         payload.slug = existingSlug || uniqueLocationSlug(payload.city, payload.address, isNaN(editIdx) ? -1 : editIdx);
         payload.image = locStr(document.getElementById('settingsLocationImage').value);
+        var printerName = locStr(document.getElementById('settingsLocationPrinter') && document.getElementById('settingsLocationPrinter').value);
+        if (printerName) payload.printerName = printerName;
         return payload;
       }
       function parseLocationsInitialText(raw) {
@@ -515,6 +519,8 @@ function initLocationsSettings() {
         document.getElementById('settingsLocationLat').value = loc ? loc.latlon[0] : '';
         document.getElementById('settingsLocationLon').value = loc ? loc.latlon[1] : '';
         document.getElementById('settingsLocationSubcategories').value = loc ? loc.subcategories.join(', ') : '';
+        var printerInput = document.getElementById('settingsLocationPrinter');
+        if (printerInput) printerInput.value = loc ? locStr(loc.printerName) : '';
         setOrderingTablesOnForm(loc ? loc.orderingtables : []);
         document.getElementById('settingsLocationFooddrop').value = loc && loc.delivery && loc.delivery.fooddrop ? locStr(loc.delivery.fooddrop) : '';
         paintLocationImage(loc ? locationImagePath(loc) : '');

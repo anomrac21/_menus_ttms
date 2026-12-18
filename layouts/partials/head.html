@@ -1369,6 +1369,14 @@ window.ANALYTICS_API_URL = {{ ($analyticsSvc.apiUrl | default "https://insights.
 </script>
 {{- $osvc := site.Params.orderService | default dict -}}
 {{- $osvcClient := site.Params.contentManagement.clientId | default site.Params.ads.clientId | default "" -}}
+{{- $locationPrinters := dict -}}
+{{- range (partial "menu/visible-locations.html" .) -}}
+  {{- $printer := "" -}}
+  {{- with .printerName -}}{{- $printer = . -}}{{- end -}}
+  {{- if and .slug $printer -}}
+    {{- $locationPrinters = merge $locationPrinters (dict .slug $printer) -}}
+  {{- end -}}
+{{- end -}}
 <script>
 window.ORDER_CONFIG = {
   enabled: {{ if isset $osvc "enabled" }}{{ $osvc.enabled }}{{ else }}true{{ end }},
@@ -1376,6 +1384,7 @@ window.ORDER_CONFIG = {
   clientId: {{ $osvcClient | jsonify | safeJS }},
   kitchenPrint: {{ default true $osvc.kitchenPrint }},
   printerName: {{ ($osvc.printerName | default "") | jsonify | safeJS }},
+  locationPrinters: {{ $locationPrinters | jsonify | safeJS }},
   paperWidthMm: {{ default 80 $osvc.paperWidthMm }},
   loyverseReceiptMode: {{ ($pos.loyverse_receipt_mode | default "") | jsonify | safeJS }}
 };
@@ -1392,6 +1401,10 @@ window.ORDER_CONFIG = {
   cfg.apiUrl = unwrap(cfg.apiUrl);
   cfg.clientId = unwrap(cfg.clientId);
   cfg.printerName = unwrap(cfg.printerName);
+  if (typeof cfg.locationPrinters === 'string' && cfg.locationPrinters) {
+    try { cfg.locationPrinters = JSON.parse(cfg.locationPrinters); } catch (e) { cfg.locationPrinters = {}; }
+  }
+  if (!cfg.locationPrinters || typeof cfg.locationPrinters !== 'object') cfg.locationPrinters = {};
   cfg.loyverseReceiptMode = unwrap(cfg.loyverseReceiptMode);
 })(window.ORDER_CONFIG);
 </script>

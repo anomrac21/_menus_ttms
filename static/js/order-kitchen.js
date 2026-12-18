@@ -18,6 +18,7 @@
   var lastRefreshError = '';
   var qzState = 'unknown';
   var qzPrinter = '';
+  var localPrinters = [];
   var qzConnectPromise = null;
   var qzEventsBound = false;
   var qzSecurityReady = false;
@@ -378,12 +379,55 @@
     }
   }
 
-  function configuredPrinter() {
+  function locationPrinterMap() {
+    var map = cfg().locationPrinters;
+    return map && typeof map === 'object' ? map : {};
+  }
+
+  function locationHasOwnPrinters() {
+    var map = locationPrinterMap();
+    return Object.keys(map).some(function (slug) {
+      return String(map[slug] || '').trim();
+    });
+  }
+
+  function printerForSlug(slug) {
+    var key = String(slug || '').trim();
+    var named = key ? String(locationPrinterMap()[key] || '').trim() : '';
+    if (named) return named;
+    if (locationHasOwnPrinters()) return '';
     return String((cfg().printerName || '')).trim();
   }
 
+  function printerForOrder(order) {
+    return printerForSlug(orderLocationSlug(order));
+  }
+
+  function configuredPrinter() {
+    var selected = selectedLocation();
+    if (selected) return printerForSlug(selected);
+    if (locationHasOwnPrinters()) {
+      var names = [];
+      locationCatalog().forEach(function (loc) {
+        var name = printerForSlug(loc && loc.slug);
+        if (name && names.indexOf(name) < 0) names.push(name);
+      });
+      return names.join(', ');
+    }
+    return String((cfg().printerName || '')).trim();
+  }
+
+  function kitchenPrintingEnabled() {
+    return !!configuredPrinter();
+  }
+
+  function printerIsLocal(name) {
+    if (!name || !localPrinters.length) return true;
+    return localPrinters.indexOf(name) >= 0;
+  }
+
   function qzBadge() {
-    if (!configuredPrinter()) {
+    if (!kitchenPrintingEnabled()) {
       return {
         state: 'unused',
         text: 'QZ not used',
@@ -408,9 +452,9 @@
   function printerBadge() {
     var named = configuredPrinter();
     if (named) {
-      return { state: 'named', text: named, title: 'Configured kitchen printer' };
+      return { state: 'named', text: named, title: 'Kitchen printer for this station' };
     }
-    var title = 'Set orderService.printerName when a thermal printer is available.';
+    var title = 'Set a kitchen printer on each location.';
     if (qzPrinter) {
       title += ' This computer’s OS default is “' + qzPrinter + '”: that is not a kitchen printer setup.';
     }
@@ -457,6 +501,12 @@
     if (!qzIsActive()) {
       qzPrinter = '';
       return;
+    }
+    try {
+      var found = await qz.printers.find();
+      localPrinters = Array.isArray(found) ? found.map(String) : found ? [String(found)] : [];
+    } catch (_) {
+      localPrinters = [];
     }
     try {
       qzPrinter = configuredPrinter() || (await qz.printers.getDefault()) || '';
@@ -572,7 +622,7 @@
   }
 
   async function ensureQzConnected() {
-    if (!configuredPrinter()) return false;
+    if (!kitchenPrintingEnabled()) return false;
     if (!qzLibraryLoaded()) {
       var wait = qzState === 'unknown' || qzState === 'connecting' ? 4000 : 0;
       if (!(await waitForQzLibrary(wait))) {
@@ -739,11 +789,14 @@
     );
   }
 
-  async function printWithQz(html) {
-    var name = configuredPrinter();
+  async function printWithQz(html, printerName) {
+    var name = String(printerName || '').trim();
     if (!name) throw new Error('No kitchen printer is configured');
     if (!(await ensureQzConnected())) {
       throw new Error('QZ Tray is not running');
+    }
+    if (!printerIsLocal(name)) {
+      throw new Error('Printer "' + name + '" is not on this computer');
     }
     var width = Number(cfg().paperWidthMm) || 80;
     var config = qz.configs.create(name, {
@@ -773,9 +826,14 @@
 
   async function printOrder(order) {
     var html = receiptHtml(order, await pickupCode(order));
-    if (configuredPrinter() && (await ensureQzConnected())) {
-      await printWithQz(html);
+    var name = printerForOrder(order);
+    if (name) {
+      await printWithQz(html, name);
       return;
+    }
+    if (kitchenPrintingEnabled()) {
+      var place = locationMeta(orderLocationSlug(order), order).title;
+      throw new Error('No kitchen printer is set for ' + place);
     }
     printBrowser(html);
   }
@@ -806,10 +864,10 @@
     var print = printState(o);
     var printing = !!busy[o.id];
     var err = printErrors[o.id] || '';
-    var actionLabel = configuredPrinter() ? 'Print now' : 'Browser print';
+    var actionLabel = kitchenPrintingEnabled() ? 'Print now' : 'Browser print';
     if (printing) actionLabel = 'Printing…';
-    else if (print.kind === 'failed') actionLabel = configuredPrinter() ? 'Retry print' : 'Retry browser print';
-    else if (print.kind === 'printed') actionLabel = configuredPrinter() ? 'Reprint' : 'Browser reprint';
+    else if (print.kind === 'failed') actionLabel = kitchenPrintingEnabled() ? 'Retry print' : 'Retry browser print';
+    else if (print.kind === 'printed') actionLabel = kitchenPrintingEnabled() ? 'Reprint' : 'Browser reprint';
     var orderStatus = String(o.status || 'open');
     var readyDisabled = printing || orderStatus !== 'open' ? ' disabled' : '';
     var cancelDisabled = printing || orderStatus === 'paid' || orderStatus === 'cancelled' ? ' disabled' : '';
@@ -945,7 +1003,7 @@
           '</span>' +
           (canPrintAll
             ? '<button type="button" class="btn-dash btn-dash-secondary dashboard-kitchen-print-all" data-act="print-all">' +
-              (configuredPrinter() ? 'Print all' : 'Browser print all') +
+              (kitchenPrintingEnabled() ? 'Print all' : 'Browser print all') +
               '</button>'
             : '') +
           '</div>' +
@@ -1020,14 +1078,16 @@
   var autoPrintRunning = false;
 
   async function autoPrintPending(orders) {
-    if (!configuredPrinter() || autoPrintRunning) return;
+    if (!kitchenPrintingEnabled() || autoPrintRunning) return;
+    if (!(await ensureQzConnected())) return;
     var queued = (orders || []).filter(function (o) {
       if (!o || !o.id || busy[o.id]) return false;
       var kind = printState(o).kind;
-      return kind === 'pending' || kind === 'failed';
+      if (kind !== 'pending' && kind !== 'failed') return false;
+      var name = printerForOrder(o);
+      return !!name && printerIsLocal(name);
     });
     if (!queued.length) return;
-    if (!(await ensureQzConnected())) return;
     autoPrintRunning = true;
     try {
       for (var i = 0; i < queued.length; i++) {
@@ -1150,7 +1210,7 @@
     if (list) list.addEventListener('click', onAction);
     var refreshBtn = $('ttms-kitchen-refresh');
     if (refreshBtn) refreshBtn.addEventListener('click', function () {
-      if (configuredPrinter() && !qzIsActive()) ensureQzConnected();
+      if (kitchenPrintingEnabled() && !qzIsActive()) ensureQzConnected();
       refresh();
     });
     var location = $('dashboardKitchenLocation');
@@ -1162,7 +1222,7 @@
         refresh();
       });
     }
-    if (configuredPrinter()) ensureQzConnected();
+    if (kitchenPrintingEnabled()) ensureQzConnected();
     await refresh();
     pollTimer = setInterval(function () {
       refresh({ silent: true });
