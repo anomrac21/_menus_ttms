@@ -421,9 +421,49 @@
     return !!configuredPrinter();
   }
 
+  function normalizePrinterName(name) {
+    return String(name || '')
+      .replace(/[\u2010-\u2015]/g, '-')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }
+
+  function rememberPrinters(found) {
+    var list = Array.isArray(found) ? found : found ? [found] : [];
+    list.forEach(function (item) {
+      var name = item && typeof item === 'object' ? item.name || item.printer || '' : item;
+      name = String(name || '').trim();
+      if (name && localPrinters.indexOf(name) < 0) localPrinters.push(name);
+    });
+  }
+
   function printerIsLocal(name) {
-    if (!name || !localPrinters.length) return true;
-    return localPrinters.indexOf(name) >= 0;
+    if (!name) return false;
+    if (!localPrinters.length) return true;
+    var wanted = normalizePrinterName(name);
+    return localPrinters.some(function (printer) {
+      return normalizePrinterName(printer) === wanted;
+    });
+  }
+
+  async function resolveLocalPrinter(name) {
+    var wanted = String(name || '').trim();
+    if (!wanted) throw new Error('No kitchen printer is configured');
+    if (!printerIsLocal(wanted)) {
+      try {
+        rememberPrinters(await qz.printers.find(wanted));
+      } catch (_) {}
+    }
+    var norm = normalizePrinterName(wanted);
+    var exact = localPrinters.filter(function (printer) {
+      return normalizePrinterName(printer) === norm;
+    });
+    if (exact.length) return exact[0];
+    if (!localPrinters.length) return wanted;
+    throw new Error(
+      'Printer "' + wanted + '" is not on this computer. This computer has: ' + localPrinters.join(', ')
+    );
   }
 
   function qzBadge() {
@@ -502,11 +542,22 @@
       qzPrinter = '';
       return;
     }
+    localPrinters = [];
     try {
-      var found = await qz.printers.find();
-      localPrinters = Array.isArray(found) ? found.map(String) : found ? [String(found)] : [];
-    } catch (_) {
-      localPrinters = [];
+      rememberPrinters(await qz.printers.find());
+    } catch (_) {}
+    var wanted = [];
+    locationCatalog().forEach(function (loc) {
+      var name = printerForSlug(loc && loc.slug);
+      if (name && wanted.indexOf(name) < 0) wanted.push(name);
+    });
+    var sitePrinter = String((cfg().printerName || '')).trim();
+    if (sitePrinter && wanted.indexOf(sitePrinter) < 0) wanted.push(sitePrinter);
+    for (var i = 0; i < wanted.length; i++) {
+      if (printerIsLocal(wanted[i])) continue;
+      try {
+        rememberPrinters(await qz.printers.find(wanted[i]));
+      } catch (_) {}
     }
     try {
       qzPrinter = configuredPrinter() || (await qz.printers.getDefault()) || '';
@@ -795,9 +846,7 @@
     if (!(await ensureQzConnected())) {
       throw new Error('QZ Tray is not running');
     }
-    if (!printerIsLocal(name)) {
-      throw new Error('Printer "' + name + '" is not on this computer');
-    }
+    name = await resolveLocalPrinter(name);
     var width = Number(cfg().paperWidthMm) || 80;
     var config = qz.configs.create(name, {
       units: 'mm',
