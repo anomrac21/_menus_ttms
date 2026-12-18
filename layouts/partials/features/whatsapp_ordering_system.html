@@ -2968,6 +2968,37 @@ function setTableNumber(tableNumber) {
 	updateCartLocationDisplay();
 }
 
+function ttmsPlacePaidOrderWhenReady() {
+	var place = false;
+	try {
+		place = sessionStorage.getItem('ttms_place_paid_order') === '1';
+	} catch (_) {}
+	if (!place) return;
+	try {
+		sessionStorage.removeItem('ttms_place_paid_order');
+	} catch (_) {}
+	var tries = 0;
+	(function wait() {
+		tries += 1;
+		var cartReady = Array.isArray(order) && order.length > 0;
+		var payReady = window.PaymentIntegration && typeof window.PaymentIntegration.ensurePaidBeforeOrder === 'function';
+		var orderReady = window.OrderClient && typeof window.OrderClient.create === 'function';
+		if ((cartReady && payReady && orderReady) || tries > 40) {
+			if (!cartReady) {
+				var emptyMsg = 'Payment approved, but the order was not sent to the kitchen. Do not pay again. Contact the restaurant and give them the payment reference.';
+				if (window.PaymentIntegration && typeof window.PaymentIntegration.showPaidOrderNotice === 'function') {
+					window.PaymentIntegration.showPaidOrderNotice(emptyMsg);
+				}
+				alert(emptyMsg);
+				return;
+			}
+			if (typeof confirmWhatsAppOrder === 'function') confirmWhatsAppOrder();
+			return;
+		}
+		setTimeout(wait, 150);
+	})();
+}
+
 async function confirmWhatsAppOrder(){
 	const unavailable = await checkCartForUnavailableItems();
 	if (unavailable.length > 0) {
@@ -3097,6 +3128,9 @@ async function confirmSendOrder(){
 		var ticket = result.data.ticket_number || result.data.order_ref || '';
 		var extra = '';
 		if (result.data.loyverse_error) extra = '\nLoyverse: ' + result.data.loyverse_error;
+		if (window.PaymentIntegration && typeof window.PaymentIntegration.markCurrentOrderPlaced === 'function') {
+			window.PaymentIntegration.markCurrentOrderPlaced();
+		}
 		alert('Order placed. Ticket #' + ticket + extra);
 		try {
 			if (typeof saveCart === 'function') {
@@ -3112,10 +3146,34 @@ async function confirmSendOrder(){
 	} else if (result && result.skipped && result.reason === 'guest_whatsapp') {
 		// WhatsApp already opened for a guest who is not signed in.
 	} else if (result && !result.skipped) {
-		alert((result.error || 'Could not place order.') + (openWhatsApp ? '\n\nOpening WhatsApp as fallback.' : ''));
+		var paidAlready = false;
+		if (paymentsEnabled && window.PaymentIntegration && typeof window.PaymentIntegration.isCurrentOrderPaid === 'function') {
+			try { paidAlready = await window.PaymentIntegration.isCurrentOrderPaid(); } catch (_) {}
+		}
+		if (paidAlready) {
+			var paidMsg = 'Payment approved. The order was not sent to the kitchen. Do not pay again. Open your cart and tap Order to send it, or contact the restaurant with your payment reference.';
+			if (typeof window.PaymentIntegration.showPaidOrderNotice === 'function') {
+				window.PaymentIntegration.showPaidOrderNotice(paidMsg);
+			}
+			alert(paidMsg + (result.error ? '\n\n' + result.error : ''));
+		} else {
+			alert((result.error || 'Could not place order.') + (openWhatsApp ? '\n\nOpening WhatsApp as fallback.' : ''));
+		}
 	} else if (!openWhatsApp) {
 		ttmsCloseReservedWhatsAppTab();
-		alert('Could not place order. Sign in and try again.');
+		var paidFallback = false;
+		if (paymentsEnabled && window.PaymentIntegration && typeof window.PaymentIntegration.isCurrentOrderPaid === 'function') {
+			try { paidFallback = await window.PaymentIntegration.isCurrentOrderPaid(); } catch (_) {}
+		}
+		if (paidFallback) {
+			var signInMsg = 'Payment approved. The order was not sent to the kitchen. Do not pay again. Sign in, then open your cart and tap Order.';
+			if (typeof window.PaymentIntegration.showPaidOrderNotice === 'function') {
+				window.PaymentIntegration.showPaidOrderNotice(signInMsg);
+			}
+			alert(signInMsg);
+		} else {
+			alert('Could not place order. Sign in and try again.');
+		}
 		return;
 	}
 
@@ -3565,6 +3623,10 @@ document.addEventListener("DOMContentLoaded", function() {
     }
 
     updateCartLocationDisplay();
+    ttmsPlacePaidOrderWhenReady();
+    window.addEventListener('ttms-paid-order-unplaced', function () {
+      ttmsPlacePaidOrderWhenReady();
+    });
     
     // Add manual trigger for testing
     window.testWhatsAppUpdate = function() {

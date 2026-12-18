@@ -1,5 +1,5 @@
 /**
- * Kitchen station: pending print queue by location. Prints only on Print now / Print all.
+ * Kitchen station: pending print queue by location. A named QZ printer prints new tickets automatically.
  */
 (function () {
   'use strict';
@@ -20,6 +20,8 @@
   var qzPrinter = '';
   var qzConnectPromise = null;
   var qzEventsBound = false;
+  var qzSecurityReady = false;
+  var qzTrustError = '';
 
   function cfg() {
     return window.ORDER_CONFIG || {};
@@ -397,6 +399,9 @@
     if (qzState === 'missing' || !qzLibraryLoaded()) {
       return { state: 'missing', text: 'QZ not installed', title: 'Install the QZ Tray desktop app to print silently to the named kitchen printer.' };
     }
+    if (qzTrustError) {
+      return { state: 'offline', text: 'QZ trust missing', title: qzTrustError };
+    }
     return { state: 'offline', text: 'QZ offline', title: 'QZ Tray is not running. Start the app, then refresh.' };
   }
 
@@ -496,6 +501,76 @@
     });
   }
 
+  function orderApiBase() {
+    var raw = String((cfg().apiUrl || 'https://orders.ttmenus.com/api/v1')).replace(/\/$/, '');
+    if (!/^https?:\/\//i.test(raw)) raw = 'https://orders.ttmenus.com/api/v1';
+    if (!/\/api\/v1$/i.test(raw)) raw += '/api/v1';
+    return raw;
+  }
+
+  function kitchenAuthToken() {
+    try {
+      if (window.AuthClient && typeof window.AuthClient.getAccessToken === 'function') {
+        return window.AuthClient.getAccessToken() || '';
+      }
+    } catch (_) {}
+    try {
+      return localStorage.getItem('ttmenus_access_token') || '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  async function prepareQzTrust() {
+    if (qzSecurityReady) return true;
+    if (!window.qz || !qz.security) {
+      qzTrustError = 'QZ Tray library did not load the signing API.';
+      return false;
+    }
+    var certRes;
+    try {
+      certRes = await fetch(orderApiBase() + '/client/qz/certificate', { cache: 'no-store' });
+    } catch (err) {
+      qzTrustError = 'Could not load the kitchen printer certificate.';
+      return false;
+    }
+    var cert = certRes.ok ? await certRes.text() : '';
+    if (!certRes.ok || cert.indexOf('BEGIN CERTIFICATE') < 0) {
+      qzTrustError = 'Kitchen printer certificate is not available yet.';
+      return false;
+    }
+    qz.security.setCertificatePromise(function (resolve) {
+      resolve(cert);
+    });
+    qz.security.setSignatureAlgorithm('SHA512');
+    qz.security.setSignaturePromise(function (toSign) {
+      return function (resolve, reject) {
+        var token = kitchenAuthToken();
+        if (!token) {
+          reject('Sign in required to trust the kitchen printer');
+          return;
+        }
+        fetch(orderApiBase() + '/client/qz/sign', {
+          method: 'POST',
+          cache: 'no-store',
+          headers: {
+            Authorization: 'Bearer ' + token,
+            'Content-Type': 'application/json',
+            Accept: 'text/plain',
+          },
+          body: JSON.stringify({ request: toSign }),
+        })
+          .then(function (res) {
+            return res.ok ? res.text() : Promise.reject('QZ signature failed');
+          })
+          .then(resolve, reject);
+      };
+    });
+    qzSecurityReady = true;
+    qzTrustError = '';
+    return true;
+  }
+
   async function ensureQzConnected() {
     if (!configuredPrinter()) return false;
     if (!qzLibraryLoaded()) {
@@ -507,6 +582,11 @@
       }
     }
     bindQzEvents();
+    if (!(await prepareQzTrust())) {
+      qzState = 'offline';
+      paintStatus();
+      return false;
+    }
     if (qzIsActive()) {
       qzState = 'connected';
       await refreshQzPrinter();
@@ -912,6 +992,7 @@
       }
       lastRefreshError = '';
       paintStatus();
+      autoPrintPending(pending);
       return pending;
     } catch (e) {
       if (seq !== refreshSeq) return [];
@@ -934,6 +1015,29 @@
     delete orderCache[id];
     delete printErrors[id];
     delete busy[id];
+  }
+
+  var autoPrintRunning = false;
+
+  async function autoPrintPending(orders) {
+    if (!configuredPrinter() || autoPrintRunning) return;
+    var queued = (orders || []).filter(function (o) {
+      if (!o || !o.id || busy[o.id]) return false;
+      var kind = printState(o).kind;
+      return kind === 'pending' || kind === 'failed';
+    });
+    if (!queued.length) return;
+    if (!(await ensureQzConnected())) return;
+    autoPrintRunning = true;
+    try {
+      for (var i = 0; i < queued.length; i++) {
+        try {
+          await printOne(queued[i].id);
+        } catch (_) {}
+      }
+    } finally {
+      autoPrintRunning = false;
+    }
   }
 
   async function printOne(id) {
@@ -1062,7 +1166,7 @@
     await refresh();
     pollTimer = setInterval(function () {
       refresh({ silent: true });
-    }, 4000);
+    }, 2000);
   }
 
   if (document.readyState === 'loading') {

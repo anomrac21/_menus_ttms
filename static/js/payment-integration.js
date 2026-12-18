@@ -60,7 +60,7 @@
 
   function readPending() {
     try {
-      var raw = sessionStorage.getItem(STORAGE_PENDING);
+      var raw = sessionStorage.getItem(STORAGE_PENDING) || localStorage.getItem(STORAGE_PENDING);
       return raw ? JSON.parse(raw) : null;
     } catch (_) {
       return null;
@@ -70,9 +70,16 @@
   function writePending(data) {
     if (!data) {
       sessionStorage.removeItem(STORAGE_PENDING);
+      try {
+        localStorage.removeItem(STORAGE_PENDING);
+      } catch (_) { /* ignore */ }
       return;
     }
-    sessionStorage.setItem(STORAGE_PENDING, JSON.stringify(data));
+    var json = JSON.stringify(data);
+    sessionStorage.setItem(STORAGE_PENDING, json);
+    try {
+      localStorage.setItem(STORAGE_PENDING, json);
+    } catch (_) { /* ignore */ }
   }
 
   function originBase() {
@@ -121,14 +128,165 @@
   function markPaid(record) {
     if (!record || !record.idempotencyKey) return;
     var map = readPaidMap();
+    var prev = map[record.idempotencyKey] || {};
     map[record.idempotencyKey] = {
-      paymentId: record.paymentId,
+      paymentId: record.paymentId || prev.paymentId,
       status: record.status || 'succeeded',
-      amount: record.amount,
-      currency: record.currency || 'TTD',
-      paidAt: record.paidAt || new Date().toISOString()
+      amount: record.amount || prev.amount,
+      currency: record.currency || prev.currency || 'TTD',
+      paidAt: record.paidAt || prev.paidAt || new Date().toISOString(),
+      orderPlaced: record.orderPlaced === true || prev.orderPlaced === true
     };
     writePaidMap(map);
+  }
+
+  function latestUnplacedPaid() {
+    var map = readPaidMap();
+    var latest = null;
+    Object.keys(map).forEach(function (key) {
+      var entry = map[key];
+      if (!entry || entry.status !== 'succeeded' || entry.orderPlaced !== false) return;
+      if (!latest || String(entry.paidAt || '') > String(latest.paidAt || '')) {
+        latest = {
+          idempotencyKey: key,
+          paymentId: entry.paymentId,
+          amount: entry.amount,
+          currency: entry.currency,
+          paidAt: entry.paidAt
+        };
+      }
+    });
+    return latest;
+  }
+
+  function cartHasItems() {
+    try {
+      var cart = JSON.parse(localStorage.getItem('cart') || '[]');
+      return Array.isArray(cart) && cart.length > 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function shortPaymentRef(id) {
+    if (!id) return '';
+    var s = String(id);
+    return s.length > 28 ? s.slice(0, 12) + '…' + s.slice(-8) : s;
+  }
+
+  function showPaidOrderNotice(message, paymentId) {
+    var notice = document.getElementById('ttmsPaidOrderNotice');
+    if (!notice) {
+      notice = document.createElement('div');
+      notice.id = 'ttmsPaidOrderNotice';
+      notice.className = 'ttms-paid-order-notice';
+      notice.setAttribute('role', 'alert');
+      document.body.appendChild(notice);
+    }
+    var ref = shortPaymentRef(paymentId);
+    notice.innerHTML = '';
+    var text = document.createElement('p');
+    text.textContent = message;
+    notice.appendChild(text);
+    if (ref) {
+      var detail = document.createElement('p');
+      detail.className = 'ttms-paid-order-notice__ref';
+      detail.textContent = 'Payment reference: ' + ref;
+      notice.appendChild(detail);
+    }
+    notice.hidden = false;
+  }
+
+  function hidePaidOrderNotice() {
+    var notice = document.getElementById('ttmsPaidOrderNotice');
+    if (notice) notice.hidden = true;
+  }
+
+  function markCurrentOrderPlaced() {
+    var map = readPaidMap();
+    var pending = readPending();
+    var key = pending && pending.idempotencyKey;
+    if (!key) {
+      var latest = latestUnplacedPaid();
+      key = latest && latest.idempotencyKey;
+    }
+    if (key && map[key]) {
+      map[key].orderPlaced = true;
+      writePaidMap(map);
+    }
+    writePending(null);
+    hidePaidOrderNotice();
+  }
+
+  function unplacedPaidMessage(hasCart) {
+    if (hasCart) {
+      return 'Payment approved. This order has not reached the kitchen yet. Do not pay again. Sending the order now.';
+    }
+    return 'Payment approved, but the order was not sent to the kitchen. Do not pay again. Contact the restaurant and give them the payment reference.';
+  }
+
+  async function recoverUnplacedPayment() {
+    if (!isEnabled()) return;
+    var path = window.location.pathname || '';
+    if (path.indexOf('/payment/') === 0 || path.indexOf('/dashboard/') === 0) return;
+
+    var pending = readPending();
+    var unplaced = latestUnplacedPaid();
+    var paymentId = (pending && pending.paymentId) || (unplaced && unplaced.paymentId) || '';
+    if (!paymentId) return;
+
+    var status = null;
+    try {
+      status = await fetchStatus(paymentId);
+    } catch (e) {
+      if (unplaced) {
+        showPaidOrderNotice(unplacedPaidMessage(cartHasItems()), paymentId);
+      } else if (pending) {
+        showPaidOrderNotice(
+          'We could not confirm this payment yet. Do not pay again. Refresh this page, or contact the restaurant with the payment reference.',
+          paymentId
+        );
+      }
+      return;
+    }
+
+    if (!status || status.status !== 'succeeded') {
+      if (pending && status && status.status === 'requires_action') {
+        showPaidOrderNotice(
+          'The bank has not finished this payment yet. Do not pay again. Wait a moment, then refresh this page.',
+          paymentId
+        );
+      }
+      return;
+    }
+
+    var key = (pending && pending.idempotencyKey) || (unplaced && unplaced.idempotencyKey) || '';
+    if (!key && status.metadata && status.metadata.order_ref) key = status.metadata.order_ref;
+    if (key) {
+      markPaid({
+        idempotencyKey: key,
+        paymentId: paymentId,
+        status: 'succeeded',
+        amount: status.amount && status.amount.value,
+        currency: status.amount && status.amount.currency,
+        orderPlaced: false
+      });
+    }
+    var placed = key && readPaidMap()[key] && readPaidMap()[key].orderPlaced === true;
+    if (placed) {
+      writePending(null);
+      return;
+    }
+    var hasCart = cartHasItems();
+    showPaidOrderNotice(unplacedPaidMessage(hasCart), paymentId);
+    if (hasCart) {
+      try {
+        sessionStorage.setItem('ttms_place_paid_order', '1');
+      } catch (_) {}
+      try {
+        window.dispatchEvent(new Event('ttms-paid-order-unplaced'));
+      } catch (_) {}
+    }
   }
 
   function isLocallyPaid(idempotencyKey) {
@@ -756,12 +914,6 @@
         detailEl.textContent = text;
       }
 
-      function shortPaymentRef(id) {
-        if (!id) return '';
-        var s = String(id);
-        return s.length > 28 ? s.slice(0, 12) + '…' + s.slice(-8) : s;
-      }
-
       if (cartBtn) {
         cartBtn.addEventListener('click', function () {
           var home = (pending && pending.returnPath) || '/';
@@ -933,8 +1085,8 @@
               : 'Payment confirmed. Your delivery is confirmed.';
           } else {
             statusEl.textContent = amountLabel
-              ? 'Paid ' + amountLabel + '. Return to the menu to finish placing your order.'
-              : 'Payment confirmed. Return to the menu to finish placing your order.';
+              ? 'Paid ' + amountLabel + '. Sending your order to the kitchen…'
+              : 'Payment confirmed. Sending your order to the kitchen…';
           }
         }
         setDetail('Reference: ' + shortPaymentRef(paymentId));
@@ -944,15 +1096,26 @@
             continueBtn.textContent = 'View delivery';
             continueBtn.href = delivery;
           } else {
+            var paidReturn = (pending && pending.returnPath) || '/';
             continueBtn.onclick = function (ev) {
               if (ev) ev.preventDefault();
-              var target = (pending && pending.returnPath) || '/';
               try {
-                sessionStorage.setItem('ttms_open_cart', '1');
+                sessionStorage.setItem('ttms_place_paid_order', '1');
               } catch (err) {}
-              window.location.href = target;
+              window.location.href = paidReturn;
             };
+            try {
+              sessionStorage.setItem('ttms_place_paid_order', '1');
+            } catch (err) {}
+            window.location.replace(paidReturn);
+            return;
           }
+        } else if (!delivery) {
+          try {
+            sessionStorage.setItem('ttms_place_paid_order', '1');
+          } catch (err) {}
+          window.location.replace((pending && pending.returnPath) || '/');
+          return;
         }
       }
     },
@@ -960,6 +1123,8 @@
     closeModal: closeModal,
     markPaid: markPaid,
     isLocallyPaid: isLocallyPaid,
+    markCurrentOrderPlaced: markCurrentOrderPlaced,
+    showPaidOrderNotice: showPaidOrderNotice,
     buildIdempotencyKey: buildIdempotencyKey
   };
 
@@ -968,6 +1133,7 @@
 
   document.addEventListener('DOMContentLoaded', function () {
     PaymentIntegration.handleReturnPage();
+    recoverUnplacedPayment();
     try {
       if (sessionStorage.getItem('ttms_open_cart') === '1') {
         sessionStorage.removeItem('ttms_open_cart');
