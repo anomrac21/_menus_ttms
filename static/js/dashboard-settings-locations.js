@@ -380,6 +380,8 @@ function initLocationsSettings() {
         if (loyverseStoreId) out.loyverse_store_id = loyverseStoreId;
         var printerName = locStr(loc.printerName);
         if (printerName) out.printerName = printerName;
+        var printerIp = locStr(loc.printerIp);
+        if (printerIp) out.printerIp = printerIp;
         return out;
       }
       function locationPayloadFromForm() {
@@ -411,8 +413,16 @@ function initLocationsSettings() {
         }
         payload.slug = existingSlug || uniqueLocationSlug(payload.city, payload.address, isNaN(editIdx) ? -1 : editIdx);
         payload.image = locStr(document.getElementById('settingsLocationImage').value);
-        var printerName = locStr(document.getElementById('settingsLocationPrinter') && document.getElementById('settingsLocationPrinter').value);
-        if (printerName) payload.printerName = printerName;
+        var printerValue = locStr(document.getElementById('settingsLocationPrinter') && document.getElementById('settingsLocationPrinter').value);
+        var printerIp = printerValue.replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+        if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(printerIp)) {
+          payload.printerIp = printerIp;
+        } else if (printerValue) {
+          payload.printerName = printerValue;
+          payload.printerIp = '';
+        } else {
+          payload.printerIp = '';
+        }
         return payload;
       }
       function parseLocationsInitialText(raw) {
@@ -520,7 +530,7 @@ function initLocationsSettings() {
         document.getElementById('settingsLocationLon').value = loc ? loc.latlon[1] : '';
         document.getElementById('settingsLocationSubcategories').value = loc ? loc.subcategories.join(', ') : '';
         var printerInput = document.getElementById('settingsLocationPrinter');
-        if (printerInput) printerInput.value = loc ? locStr(loc.printerName) : '';
+        if (printerInput) printerInput.value = loc ? (locStr(loc.printerIp) || locStr(loc.printerName)) : '';
         setOrderingTablesOnForm(loc ? loc.orderingtables : []);
         document.getElementById('settingsLocationFooddrop').value = loc && loc.delivery && loc.delivery.fooddrop ? locStr(loc.delivery.fooddrop) : '';
         paintLocationImage(loc ? locationImagePath(loc) : '');

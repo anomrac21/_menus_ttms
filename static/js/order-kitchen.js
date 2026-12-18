@@ -23,6 +23,7 @@
   var qzEventsBound = false;
   var qzSecurityReady = false;
   var qzTrustError = '';
+  var networkPrinterState = 'unknown';
 
   function cfg() {
     return window.ORDER_CONFIG || {};
@@ -384,41 +385,100 @@
     return map && typeof map === 'object' ? map : {};
   }
 
+  function locationPrinterIpMap() {
+    var map = cfg().locationPrinterIps;
+    return map && typeof map === 'object' ? map : {};
+  }
+
+  function printerIpValue(value) {
+    var raw = String(value || '')
+      .trim()
+      .replace(/^https?:\/\//i, '')
+      .replace(/\/.*$/, '');
+    return /^(?:\d{1,3}\.){3}\d{1,3}$/.test(raw) ? raw : '';
+  }
+
   function locationHasOwnPrinters() {
-    var map = locationPrinterMap();
-    return Object.keys(map).some(function (slug) {
-      return String(map[slug] || '').trim();
-    });
+    var names = locationPrinterMap();
+    var ips = locationPrinterIpMap();
+    return (
+      Object.keys(names).some(function (slug) {
+        return String(names[slug] || '').trim();
+      }) ||
+      Object.keys(ips).some(function (slug) {
+        return !!printerIpValue(ips[slug]);
+      })
+    );
+  }
+
+  function printerIpForSlug(slug) {
+    var key = String(slug || '').trim();
+    var ip = key ? printerIpValue(locationPrinterIpMap()[key]) : '';
+    if (ip) return ip;
+    ip = key ? printerIpValue(locationPrinterMap()[key]) : '';
+    if (ip) return ip;
+    if (locationHasOwnPrinters()) return '';
+    return printerIpValue(cfg().printerIp) || printerIpValue(cfg().printerName);
+  }
+
+  function printerIpForOrder(order) {
+    return printerIpForSlug(orderLocationSlug(order));
   }
 
   function printerForSlug(slug) {
     var key = String(slug || '').trim();
     var named = key ? String(locationPrinterMap()[key] || '').trim() : '';
-    if (named) return named;
+    if (named && !printerIpValue(named)) return named;
     if (locationHasOwnPrinters()) return '';
-    return String((cfg().printerName || '')).trim();
+    var site = String((cfg().printerName || '')).trim();
+    return printerIpValue(site) ? '' : site;
   }
 
   function printerForOrder(order) {
     return printerForSlug(orderLocationSlug(order));
   }
 
+  function stationPrinterLabel(slug) {
+    return printerIpForSlug(slug) || printerForSlug(slug);
+  }
+
   function configuredPrinter() {
     var selected = selectedLocation();
-    if (selected) return printerForSlug(selected);
+    if (selected) return stationPrinterLabel(selected);
     if (locationHasOwnPrinters()) {
       var names = [];
       locationCatalog().forEach(function (loc) {
-        var name = printerForSlug(loc && loc.slug);
+        var name = stationPrinterLabel(loc && loc.slug);
         if (name && names.indexOf(name) < 0) names.push(name);
       });
       return names.join(', ');
     }
-    return String((cfg().printerName || '')).trim();
+    return printerIpValue(cfg().printerIp) || String((cfg().printerName || '')).trim();
   }
 
   function kitchenPrintingEnabled() {
     return !!configuredPrinter();
+  }
+
+  function networkPrinterConfigured() {
+    if (selectedLocation()) return !!printerIpForSlug(selectedLocation());
+    if (printerIpValue(cfg().printerIp)) return true;
+    return locationCatalog().some(function (loc) {
+      return !!printerIpForSlug(loc && loc.slug);
+    });
+  }
+
+  function firstNetworkPrinterIp() {
+    var selected = selectedLocation();
+    if (selected) return printerIpForSlug(selected);
+    var site = printerIpValue(cfg().printerIp);
+    if (site) return site;
+    var found = '';
+    locationCatalog().some(function (loc) {
+      found = printerIpForSlug(loc && loc.slug);
+      return !!found;
+    });
+    return found;
   }
 
   function normalizePrinterName(name) {
@@ -467,6 +527,15 @@
   }
 
   function qzBadge() {
+    if (networkPrinterConfigured()) {
+      if (networkPrinterState === 'ready') {
+        return { state: 'connected', text: 'Printer ready', title: 'This tablet can print to the kitchen printer on the restaurant Wi-Fi.' };
+      }
+      if (networkPrinterState === 'blocked') {
+        return { state: 'offline', text: 'Allow printer', title: 'Allow local network access so this tablet can print to the kitchen printer.' };
+      }
+      return { state: 'connecting', text: 'Printer on Wi-Fi', title: 'Keep this tablet on the restaurant Wi-Fi. The kitchen page prints to the printer IP.' };
+    }
     if (!kitchenPrintingEnabled()) {
       return {
         state: 'unused',
@@ -494,7 +563,7 @@
     if (named) {
       return { state: 'named', text: named, title: 'Kitchen printer for this station' };
     }
-    var title = 'Set a kitchen printer on each location.';
+    var title = 'Set a kitchen printer IP on each location.';
     if (qzPrinter) {
       title += ' This computer’s OS default is “' + qzPrinter + '”: that is not a kitchen printer setup.';
     }
@@ -840,6 +909,159 @@
     );
   }
 
+  function xmlEscape(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function eposLine(text, opts) {
+    opts = opts || {};
+    var attrs = ' lang="en"';
+    if (opts.align) attrs += ' align="' + opts.align + '"';
+    if (opts.width) attrs += ' width="' + opts.width + '"';
+    if (opts.height) attrs += ' height="' + opts.height + '"';
+    if (opts.em) attrs += ' em="true"';
+    return '<text' + attrs + '>' + xmlEscape(text) + '&#10;</text>';
+  }
+
+  function receiptEposXml(order, pickup) {
+    var fulfill = fulfillmentMeta(order);
+    var loc = locationMeta(orderLocationSlug(order), order);
+    var xml = '<epos-print xmlns="http://www.epson-pos.com/schemas/2011/03/epos-print">';
+    xml += '<text lang="en" smooth="true"/>';
+    xml += eposLine('TTMENUS', { align: 'center', em: true });
+    xml += eposLine('#' + String(order.ticket_number || ''), { align: 'center', width: 2, height: 2, em: true });
+    xml += eposLine(String(fulfill.label || 'Order').toUpperCase(), { align: 'center', em: true });
+    if (loc.title) xml += eposLine(loc.title, { align: 'center' });
+    if (order.customer_name) xml += eposLine(order.customer_name, { align: 'center' });
+    if (order.customer_phone) xml += eposLine(order.customer_phone, { align: 'center' });
+    if (order.dropoff_address) xml += eposLine(order.dropoff_address, { align: 'center' });
+    xml += eposLine('--------------------------------');
+    parseCart(order).forEach(function (line) {
+      var qty = line.quantity || line.amt || line.qty || 1;
+      var size = line.size && String(line.size) !== '-' ? ' ' + line.size : '';
+      xml += eposLine(qty + 'x ' + lineItemName(line) + size, { em: true });
+      if (line.note) xml += eposLine('  ' + line.note);
+    });
+    if (!parseCart(order).length) xml += eposLine('No items listed');
+    if (order.notes) {
+      xml += eposLine('--------------------------------');
+      xml += eposLine(order.notes);
+    }
+    xml += eposLine('--------------------------------');
+    xml += eposLine(moneyLabel(order), { align: 'right', em: true });
+    if (pickup) {
+      xml += '<symbol type="qrcode_model_2" level="level_m" width="4">' + xmlEscape(pickup) + '</symbol>';
+      xml += eposLine(pickup, { align: 'center', em: true });
+      xml += eposLine('Driver scans this to pick up', { align: 'center' });
+    }
+    xml += '<feed line="3"/>';
+    xml += '<cut type="feed"/>';
+    xml += '</epos-print>';
+    return xml;
+  }
+
+  function eposSoap(xml) {
+    return (
+      '<?xml version="1.0" encoding="utf-8"?>' +
+      '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>' +
+      xml +
+      '</s:Body></s:Envelope>'
+    );
+  }
+
+  function eposUrl(ip, secure) {
+    return (
+      (secure ? 'https://' : 'http://') +
+      ip +
+      '/cgi-bin/epos/service.cgi?devid=local_printer&timeout=15000'
+    );
+  }
+
+  async function postEpos(ip, soap, secure) {
+    var res = await fetch(eposUrl(ip, secure), {
+      method: 'POST',
+      mode: 'cors',
+      targetAddressSpace: 'local',
+      headers: {
+        'Content-Type': 'text/xml; charset=utf-8',
+        'If-Modified-Since': 'Thu, 01 Jan 1970 00:00:00 GMT',
+        SOAPAction: '""',
+      },
+      body: soap,
+    });
+    var text = await res.text();
+    if (!/success\s*=\s*"true"/i.test(text)) {
+      var code = ((text.match(/code="([^"]*)"/) || [])[1] || '').trim();
+      throw new Error(
+        code
+          ? 'Printer ' + ip + ' rejected the ticket (' + code + ')'
+          : 'Printer ' + ip + ' did not print the ticket'
+      );
+    }
+    networkPrinterState = 'ready';
+    paintAllowPrinter(false);
+    return true;
+  }
+
+  async function printWithEpos(order, ip) {
+    var soap = eposSoap(receiptEposXml(order, await pickupCode(order)));
+    try {
+      await postEpos(ip, soap, false);
+    } catch (httpErr) {
+      try {
+        await postEpos(ip, soap, true);
+      } catch (_) {
+        networkPrinterState = 'blocked';
+        paintAllowPrinter(true);
+        throw new Error(
+          'Could not print to ' +
+            ip +
+            '. Keep this tablet on the restaurant Wi-Fi and allow local network access.'
+        );
+      }
+    }
+  }
+
+  function paintAllowPrinter(show) {
+    var btn = $('ttms-kitchen-allow-printer');
+    if (!btn) return;
+    if (show && networkPrinterConfigured()) btn.removeAttribute('hidden');
+    else btn.setAttribute('hidden', '');
+  }
+
+  async function localNetworkPermission() {
+    if (!navigator.permissions || typeof navigator.permissions.query !== 'function') return 'unknown';
+    try {
+      var status = await navigator.permissions.query({ name: 'local-network' });
+      return status && status.state ? status.state : 'unknown';
+    } catch (_) {
+      return 'unknown';
+    }
+  }
+
+  async function probeNetworkPrinter(ip) {
+    if (!ip) return false;
+    var soap = eposSoap('<epos-print xmlns="http://www.epson-pos.com/schemas/2011/03/epos-print"></epos-print>');
+    try {
+      await postEpos(ip, soap, false);
+      return true;
+    } catch (_) {
+      try {
+        await postEpos(ip, soap, true);
+        return true;
+      } catch (__) {
+        networkPrinterState = 'blocked';
+        paintAllowPrinter(true);
+        paintStatus();
+        return false;
+      }
+    }
+  }
+
   async function printWithQz(html, printerName) {
     var name = String(printerName || '').trim();
     if (!name) throw new Error('No kitchen printer is configured');
@@ -874,6 +1096,20 @@
   }
 
   async function printOrder(order) {
+    var ip = printerIpForOrder(order);
+    if (ip) {
+      try {
+        await printWithEpos(order, ip);
+        return;
+      } catch (err) {
+        var fallback = printerForOrder(order);
+        if (fallback && (await ensureQzConnected())) {
+          await printWithQz(receiptHtml(order, await pickupCode(order)), fallback);
+          return;
+        }
+        throw err;
+      }
+    }
     var html = receiptHtml(order, await pickupCode(order));
     var name = printerForOrder(order);
     if (name) {
@@ -1128,11 +1364,30 @@
 
   async function autoPrintPending(orders) {
     if (!kitchenPrintingEnabled() || autoPrintRunning) return;
-    if (!(await ensureQzConnected())) return;
+    var permission = networkPrinterConfigured() ? await localNetworkPermission() : 'granted';
+    if (networkPrinterConfigured() && permission === 'prompt') {
+      networkPrinterState = 'blocked';
+      paintAllowPrinter(true);
+      paintStatus();
+      return;
+    }
+    if (networkPrinterConfigured() && permission === 'denied') {
+      networkPrinterState = 'blocked';
+      paintAllowPrinter(true);
+      paintStatus();
+      return;
+    }
+    var needsQz = (orders || []).some(function (o) {
+      return o && !printerIpForOrder(o) && printerForOrder(o);
+    });
+    if (needsQz && !(await ensureQzConnected())) {
+      if (!networkPrinterConfigured()) return;
+    }
     var queued = (orders || []).filter(function (o) {
       if (!o || !o.id || busy[o.id]) return false;
       var kind = printState(o).kind;
       if (kind !== 'pending' && kind !== 'failed') return false;
+      if (printerIpForOrder(o)) return permission !== 'denied';
       var name = printerForOrder(o);
       return !!name && printerIsLocal(name);
     });
@@ -1259,9 +1514,21 @@
     if (list) list.addEventListener('click', onAction);
     var refreshBtn = $('ttms-kitchen-refresh');
     if (refreshBtn) refreshBtn.addEventListener('click', function () {
-      if (kitchenPrintingEnabled() && !qzIsActive()) ensureQzConnected();
+      if (networkPrinterConfigured()) {
+        probeNetworkPrinter(firstNetworkPrinterIp());
+      } else if (kitchenPrintingEnabled() && !qzIsActive()) {
+        ensureQzConnected();
+      }
       refresh();
     });
+    var allowBtn = $('ttms-kitchen-allow-printer');
+    if (allowBtn) {
+      allowBtn.addEventListener('click', function () {
+        probeNetworkPrinter(firstNetworkPrinterIp()).then(function () {
+          refresh();
+        });
+      });
+    }
     var location = $('dashboardKitchenLocation');
     if (location) {
       location.addEventListener('change', function () {
@@ -1271,7 +1538,17 @@
         refresh();
       });
     }
-    if (kitchenPrintingEnabled()) ensureQzConnected();
+    if (networkPrinterConfigured()) {
+      var permission = await localNetworkPermission();
+      if (permission === 'granted' || permission === 'unknown') {
+        probeNetworkPrinter(firstNetworkPrinterIp());
+      } else {
+        networkPrinterState = 'blocked';
+        paintAllowPrinter(true);
+      }
+    } else if (kitchenPrintingEnabled()) {
+      ensureQzConnected();
+    }
     await refresh();
     pollTimer = setInterval(function () {
       refresh({ silent: true });
