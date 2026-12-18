@@ -576,60 +576,128 @@
     return { kind: 'pending', label: 'Queued' };
   }
 
-  function chitText(order) {
-    var lines = ['TTMENUS', 'Ticket #' + (order.ticket_number || ''), (order.fulfillment || '').toUpperCase()];
-    var loc = locationMeta(orderLocationSlug(order), order);
-    if (loc.title) lines.push(loc.title);
-    if (order.table_number) lines.push('Table ' + order.table_number);
-    if (order.customer_name) lines.push(order.customer_name);
-    lines.push('----------------');
-    parseCart(order).forEach(function (l) {
-      var qty = l.quantity || l.amt || 1;
-      var name = l.item || l.name || 'Item';
-      var size = l.size && String(l.size) !== '-' ? ' ' + l.size : '';
-      lines.push(qty + 'x ' + name + size);
-      if (l.note) lines.push('  ' + l.note);
-    });
-    if (order.notes) {
-      lines.push('----------------');
-      lines.push(order.notes);
+  async function pickupCode(order) {
+    if (String(order.fulfillment || '').toLowerCase() !== 'delivery') return '';
+    var id = String(order.delivery_order_id || '').trim();
+    if (!id || !window.DeliveryClient || typeof window.DeliveryClient.getClientPickupQR !== 'function') return '';
+    try {
+      var res = await window.DeliveryClient.getClientPickupQR(id);
+      return String((res && (res.code || res.token)) || '').trim().toUpperCase();
+    } catch (_) {
+      return '';
     }
-    lines.push('----------------');
-    lines.push(moneyLabel(order));
-    lines.push('');
-    return lines.join('\n');
   }
 
-  async function printWithQz(text) {
+  function receiptHtml(order, pickup) {
+    var fulfill = fulfillmentMeta(order);
+    var loc = locationMeta(orderLocationSlug(order), order);
+    var items = parseCart(order).map(function (line) {
+      var qty = line.quantity || line.amt || line.qty || 1;
+      var size = line.size && String(line.size) !== '-' ? ' ' + line.size : '';
+      var note = line.note ? '<div class="note">' + escapeHtml(line.note) + '</div>' : '';
+      return (
+        '<div class="item"><span class="qty">' +
+        escapeHtml(qty) +
+        '×</span><span>' +
+        escapeHtml(lineItemName(line) + size) +
+        '</span></div>' +
+        note
+      );
+    }).join('');
+    var qr = '';
+    if (pickup && window.TTMSCode && typeof window.TTMSCode.draw === 'function') {
+      var img = window.TTMSCode.draw(pickup);
+      if (img) {
+        qr =
+          '<div class="qr"><img src="' +
+          img +
+          '" alt="Pickup code"><div class="code">' +
+          escapeHtml(pickup) +
+          '</div><div class="hint">Driver scans this to pick up</div></div>';
+      }
+    }
+    return (
+      '<!DOCTYPE html><html><head><meta charset="utf-8"><style>' +
+      '@page{margin:0}html,body{margin:0;padding:0;background:#fff;color:#000}' +
+      'body{width:72mm;font-family:Arial,Helvetica,sans-serif}' +
+      '.wrap{padding:2mm 3mm 10mm}' +
+      '.brand{text-align:center;font-size:11px;letter-spacing:2px;font-weight:700}' +
+      '.ticket{text-align:center;font-size:26px;font-weight:800;line-height:1.1;margin:1mm 0}' +
+      '.banner{text-align:center;font-size:14px;font-weight:800;border:2px solid #000;padding:1.5mm;margin:2mm 0;letter-spacing:1px}' +
+      '.meta,.addr{text-align:center;font-size:13px;margin:0.5mm 0}' +
+      '.rule{border-top:1px dashed #000;margin:2mm 0}' +
+      '.item{display:flex;gap:2mm;font-size:14px;font-weight:700;margin:1mm 0}' +
+      '.qty{min-width:8mm}' +
+      '.note,.notes{font-size:12px;font-weight:400;margin:0 0 1mm 10mm}' +
+      '.notes{margin-left:0}' +
+      '.total{text-align:right;font-size:16px;font-weight:800;margin-top:2mm}' +
+      '.qr{text-align:center;margin-top:3mm}' +
+      '.qr img{width:36mm;height:36mm}' +
+      '.code{font-size:18px;font-weight:800;letter-spacing:2px}' +
+      '.hint{font-size:11px}' +
+      '</style></head><body><div class="wrap">' +
+      '<div class="brand">TTMENUS</div>' +
+      '<div class="ticket">#' +
+      escapeHtml(order.ticket_number || '') +
+      '</div>' +
+      '<div class="banner">' +
+      escapeHtml(String(fulfill.label || 'Order').toUpperCase()) +
+      '</div>' +
+      (loc.title ? '<div class="meta">' + escapeHtml(loc.title) + '</div>' : '') +
+      (order.customer_name ? '<div class="meta">' + escapeHtml(order.customer_name) + '</div>' : '') +
+      (order.customer_phone ? '<div class="meta">' + escapeHtml(order.customer_phone) + '</div>' : '') +
+      (order.dropoff_address ? '<div class="addr">' + escapeHtml(order.dropoff_address) + '</div>' : '') +
+      '<div class="rule"></div>' +
+      items +
+      (order.notes ? '<div class="rule"></div><div class="notes">' + escapeHtml(order.notes) + '</div>' : '') +
+      '<div class="rule"></div>' +
+      '<div class="total">' +
+      escapeHtml(moneyLabel(order)) +
+      '</div>' +
+      qr +
+      '</div></body></html>'
+    );
+  }
+
+  async function printWithQz(html) {
     var name = configuredPrinter();
     if (!name) throw new Error('No kitchen printer is configured');
     if (!(await ensureQzConnected())) {
       throw new Error('QZ Tray is not running');
     }
-    var config = qz.configs.create(name);
-    return qz.print(config, [
-      { type: 'raw', format: 'plain', data: text + '\n\n\n' },
-    ]);
+    var width = Number(cfg().paperWidthMm) || 80;
+    var config = qz.configs.create(name, {
+      units: 'mm',
+      size: { width: Math.max(48, width - 8) },
+      margins: 0,
+      colorType: 'blackwhite',
+      interpolation: 'nearest-neighbor',
+      scaleContent: true,
+      rasterize: true,
+      density: 203,
+    });
+    await qz.print(config, [{ type: 'pixel', format: 'html', flavor: 'plain', data: html }]);
+    try {
+      await qz.print(qz.configs.create(name), [
+        { type: 'raw', format: 'command', flavor: 'hex', data: '1d564200' },
+      ]);
+    } catch (_) {}
   }
 
-  function printBrowser(text) {
+  function printBrowser(html) {
     var w = window.open('', 'ttms-kitchen-print');
     if (!w) throw new Error('Pop-up blocked');
-    w.document.write(
-      '<pre style="font:14px/1.3 monospace;white-space:pre-wrap;">' +
-        text.replace(/</g, '&lt;') +
-        '</pre><script>window.onload=function(){window.print();}</script>'
-    );
+    w.document.write(html + '<script>window.onload=function(){window.print();}<\/script>');
     w.document.close();
   }
 
   async function printOrder(order) {
-    var text = chitText(order);
+    var html = receiptHtml(order, await pickupCode(order));
     if (configuredPrinter() && (await ensureQzConnected())) {
-      await printWithQz(text);
+      await printWithQz(html);
       return;
     }
-    printBrowser(text);
+    printBrowser(html);
   }
 
   function locationCountLabel(group) {
