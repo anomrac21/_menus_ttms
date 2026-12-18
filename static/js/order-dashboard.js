@@ -5,6 +5,8 @@
   'use strict';
 
   var pollTimer = null;
+  var liveTimer = null;
+  var lastLiveAt = 0;
   var lastFingerprint = '';
   var knownIds = {};
   var refreshSeq = 0;
@@ -91,38 +93,76 @@
     return 'Loyverse: ' + text;
   }
 
-  function adapterChips(order) {
+  function deliveryStatusLabel(raw) {
+    var key = String(raw || 'created').toLowerCase().replace(/[\s-]+/g, '_');
+    if (key === 'created' || key === 'requested' || key === 'new') return 'Requested';
+    if (key === 'assigned' || key === 'accepted') return 'Driver assigned';
+    if (key === 'picked_up' || key === 'picked' || key === 'pickup') return 'Picked up';
+    if (key === 'en_route' || key === 'in_transit' || key === 'on_the_way') return 'On the way';
+    if (key === 'delivered' || key === 'completed') return 'Delivered';
+    if (key === 'cancelled' || key === 'canceled') return 'Cancelled';
+    return titleCase(key);
+  }
+
+  function ageLabel(iso) {
+    var then = Date.parse(iso || '');
+    if (!then) return '';
+    var sec = Math.max(0, Math.round((Date.now() - then) / 1000));
+    if (sec < 45) return 'Just now';
+    var min = Math.round(sec / 60);
+    if (min < 60) return min + ' min ago';
+    var hr = Math.round(min / 60);
+    if (hr < 36) return hr + ' hr ago';
+    var day = Math.round(hr / 24);
+    return day + ' day' + (day === 1 ? '' : 's') + ' ago';
+  }
+
+  function handoffChips(order) {
     var chips = [];
+    var print = String(order.print_status || '').toLowerCase();
+    var kitchenOn = order.kitchen_print !== false && print !== 'skipped';
+    if (!kitchenOn) {
+      chips.push({ label: 'Kitchen', text: 'Not printing', kind: '' });
+    } else if (print === 'printed') {
+      chips.push({ label: 'Kitchen', text: 'Printed', kind: 'ok' });
+    } else if (print === 'failed') {
+      chips.push({ label: 'Kitchen', text: 'Print failed', kind: 'fail' });
+    } else {
+      chips.push({ label: 'Kitchen', text: 'Waiting to print', kind: 'wait' });
+    }
+
+    if (String(order.fulfillment || '').toLowerCase() === 'delivery') {
+      if (order.delivery_error) {
+        chips.push({ label: 'Delivery', text: 'Not started', kind: 'fail' });
+      } else if (order.delivery_order_id) {
+        var deliveryText = deliveryStatusLabel(order.delivery_status);
+        var delivered = /delivered|completed/i.test(String(order.delivery_status || ''));
+        chips.push({ label: 'Delivery', text: deliveryText, kind: delivered ? 'ok' : 'wait' });
+      } else {
+        chips.push({ label: 'Delivery', text: 'Not started', kind: 'wait' });
+      }
+    }
+
+    var mode = String(order.loyverse_receipt_mode || '').toLowerCase();
     if (order.loyverse_receipt_number) {
-      chips.push({
-        text: 'Receipt ' + order.loyverse_receipt_number,
-        kind: 'ok',
-      });
+      chips.push({ label: 'Loyverse', text: 'Receipt ' + order.loyverse_receipt_number, kind: 'ok' });
     } else if (order.loyverse_receipt_status === 'queued') {
-      chips.push({ text: 'Loyverse queued', kind: '' });
+      chips.push({ label: 'Loyverse', text: 'Sending to the register', kind: 'wait' });
     } else if (order.loyverse_error) {
-      chips.push({ text: loyverseErrorLabel(order.loyverse_error), kind: 'fail' });
-    } else if (order.loyverse_receipt_mode === 'off') {
-      chips.push({ text: 'Loyverse off', kind: '' });
-    } else if (order.loyverse_receipt_mode) {
-      chips.push({
-        text: 'Loyverse · ' + titleCase(order.loyverse_receipt_mode),
-        kind: '',
-      });
-    }
-    if (order.print_status) {
-      chips.push({
-        text: 'Print ' + titleCase(order.print_status),
-        kind: /fail/i.test(String(order.print_status)) ? 'fail' : '',
-      });
-    }
-    if (order.delivery_order_id) {
-      chips.push({
-        text: 'Delivery ' + String(order.delivery_order_id).slice(0, 8),
-        kind: '',
-      });
+      chips.push({ label: 'Loyverse', text: loyverseErrorLabel(order.loyverse_error), kind: 'fail' });
+    } else if (mode === 'on_payment') {
+      chips.push({ label: 'Loyverse', text: 'Sends when you charge', kind: 'wait' });
+    } else if (mode === 'direct') {
+      chips.push({ label: 'Loyverse', text: 'Sends as soon as the order is placed', kind: 'wait' });
     }
     return chips;
+  }
+
+  function printActionLabel(order) {
+    var print = String(order.print_status || '').toLowerCase();
+    if (print === 'printed') return 'Reprint';
+    if (print === 'failed') return 'Print again';
+    return 'Print to kitchen';
   }
 
   function locationCatalog() {
@@ -375,7 +415,18 @@
       '|' +
       (orders || [])
         .map(function (o) {
-          return [o.id, o.status, o.print_status, o.loyverse_receipt_number, o.loyverse_receipt_status, o.loyverse_error, o.updated_at].join(':');
+          return [
+            o.id,
+            o.status,
+            o.print_status,
+            o.loyverse_receipt_number,
+            o.loyverse_receipt_status,
+            o.loyverse_error,
+            o.delivery_status,
+            o.delivery_error,
+            o.delivery_order_id,
+            o.updated_at,
+          ].join(':');
         })
         .join('|')
     );
@@ -738,22 +789,39 @@
           .join('')
       : '<li class="dashboard-order-lines-empty">No items listed</li>';
     var fulfill = fulfillmentMeta(o);
-    var adapters = adapterChips(o)
+    var adapters = handoffChips(o)
       .map(function (chip) {
         return (
           '<span class="dashboard-order-adapter' +
           (chip.kind ? ' dashboard-order-adapter--' + chip.kind : '') +
-          '">' +
+          '"><span class="dashboard-order-adapter-label">' +
+          escapeHtml(chip.label) +
+          '</span> ' +
           escapeHtml(chip.text) +
           '</span>'
         );
       })
       .join('');
-    var paidDisabled = o.status === 'paid' || o.status === 'cancelled' ? ' disabled' : '';
-    var readyDisabled = o.status !== 'open' && o.status !== 'ready' ? ' disabled' : '';
-    var cancelDisabled = o.status === 'paid' || o.status === 'cancelled' ? ' disabled' : '';
-    var canNotify = !!o.customer_user_id;
     var status = o.status || 'open';
+    var closed = status === 'paid' || status === 'cancelled';
+    var canNotify = !!o.customer_user_id;
+    var age = ageLabel(o.created_at);
+    var primary = '';
+    if (status === 'open') {
+      primary =
+        '<button type="button" class="btn-dash btn-dash-primary" data-act="ready">Mark ready</button>';
+    } else if (status === 'ready') {
+      primary =
+        '<button type="button" class="btn-dash btn-dash-primary" data-act="charge">Charge</button>';
+    }
+    var loyverseBtn =
+      o.loyverse_receipt_mode && o.loyverse_receipt_mode !== 'off' && !o.loyverse_receipt_number
+        ? '<button type="button" class="btn-dash btn-dash-secondary" data-act="loyverse-resend">' +
+          (o.loyverse_receipt_status === 'queued' || o.loyverse_error
+            ? 'Retry Loyverse'
+            : 'Send to Loyverse now') +
+          '</button>'
+        : '';
     return (
       '<article class="dashboard-order-ticket dashboard-order-ticket--' +
       escapeHtml(status) +
@@ -772,6 +840,7 @@
       '">' +
       escapeHtml(statusLabel(status)) +
       '</span>' +
+      (age ? '<time class="dashboard-order-age" datetime="' + escapeHtml(o.created_at || '') + '">' + escapeHtml(age) + '</time>' : '') +
       '</div>' +
       '<p class="dashboard-order-meta">' +
       '<span class="dashboard-order-chip dashboard-order-chip--' +
@@ -796,6 +865,9 @@
         ? '<p class="dashboard-order-notes dashboard-order-notes--reject">' +
           escapeHtml(o.cancel_reason) +
           '</p>'
+        : '') +
+      (o.dropoff_address
+        ? '<p class="dashboard-order-notes">' + escapeHtml(o.dropoff_address) + '</p>'
         : '') +
       (adapters ? '<p class="dashboard-order-adapters">' + adapters + '</p>' : '') +
       '<div class="dashboard-order-notify ' +
@@ -834,21 +906,14 @@
       '</div>' +
       '</div>' +
       '<div class="dashboard-order-actions">' +
-      '<button type="button" class="btn-dash btn-dash-secondary" data-act="ready"' +
-      readyDisabled +
-      '>Ready</button>' +
-      '<button type="button" class="btn-dash btn-dash-primary" data-act="charge"' +
-      paidDisabled +
-      '>Charge</button>' +
-      '<button type="button" class="btn-dash btn-dash-secondary" data-act="reprint">Reprint</button>' +
-      (o.loyverse_receipt_mode && o.loyverse_receipt_mode !== 'off' && !o.loyverse_receipt_number
-        ? '<button type="button" class="btn-dash btn-dash-secondary" data-act="loyverse-resend">' +
-          (o.loyverse_receipt_status === 'queued' ? 'Retry Loyverse' : 'Send to Loyverse') +
-          '</button>'
-        : '') +
-      '<button type="button" class="btn-dash btn-dash-secondary" data-act="cancel"' +
-      cancelDisabled +
-      '>Cancel</button>' +
+      primary +
+      '<button type="button" class="btn-dash btn-dash-secondary" data-act="reprint">' +
+      escapeHtml(printActionLabel(o)) +
+      '</button>' +
+      loyverseBtn +
+      (closed
+        ? ''
+        : '<button type="button" class="btn-dash btn-dash-secondary" data-act="cancel">Cancel</button>') +
       '</div>' +
       '</article>'
     );
@@ -965,10 +1030,13 @@
       lastFingerprint = fingerprint;
       fetchOrderNotifications(orders);
       if (statusEl) {
+        var noun = orders.length === 1 ? 'ticket' : 'tickets';
         statusEl.textContent = orders.length
-          ? orders.length + ' ticket' + (orders.length === 1 ? '' : 's')
+          ? orders.length + ' ' + noun
           : 'No tickets yet. Place an order from the menu while signed in.';
       }
+      lastLiveAt = Date.now();
+      paintLive();
     } catch (e) {
       if (seq !== refreshSeq) return;
       if (host && !host.querySelector('.dashboard-order-ticket')) host.innerHTML = '';
@@ -1087,6 +1155,43 @@
     }
   }
 
+  function paintAges() {
+    document.querySelectorAll('.dashboard-order-age').forEach(function (node) {
+      var next = ageLabel(node.getAttribute('datetime'));
+      if (next) node.textContent = next;
+    });
+  }
+
+  function paintLive() {
+    var live = $('dashboardOrdersLive');
+    if (!live) return;
+    if (document.hidden) {
+      live.hidden = false;
+      live.textContent = 'Paused while this tab is in the background';
+      return;
+    }
+    if (!lastLiveAt) {
+      live.hidden = true;
+      return;
+    }
+    var sec = Math.max(0, Math.round((Date.now() - lastLiveAt) / 1000));
+    live.hidden = false;
+    live.textContent = sec < 2 ? 'Live · just checked' : 'Live · checked ' + sec + 's ago';
+  }
+
+  function startPolling() {
+    if (pollTimer) clearInterval(pollTimer);
+    if (liveTimer) clearInterval(liveTimer);
+    pollTimer = setInterval(function () {
+      if (document.hidden) return;
+      refresh({ silent: true });
+    }, 4000);
+    liveTimer = setInterval(function () {
+      paintAges();
+      paintLive();
+    }, 1000);
+  }
+
   async function init() {
     if (!window.AuthClientAccess || !(await AuthClientAccess.protectAdminPage({ redirectUrl: '/dashboard/', showError: true }))) {
       return;
@@ -1105,9 +1210,11 @@
     fillLocationFilter();
     if (requestedOrderId()) selectOrdersStatus('all');
     await refresh();
-    pollTimer = setInterval(function () {
-      refresh({ silent: true });
-    }, 4000);
+    startPolling();
+    document.addEventListener('visibilitychange', function () {
+      paintLive();
+      if (!document.hidden) refresh({ silent: true });
+    });
   }
 
   if (document.readyState === 'loading') {
@@ -1117,5 +1224,6 @@
   }
   window.addEventListener('beforeunload', function () {
     if (pollTimer) clearInterval(pollTimer);
+    if (liveTimer) clearInterval(liveTimer);
   });
 })();

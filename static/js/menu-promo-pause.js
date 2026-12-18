@@ -94,8 +94,8 @@
       btn.setAttribute('aria-pressed', paused ? 'true' : 'false');
       btn.textContent = paused ? 'Resume' : 'Pause';
       btn.title = paused
-        ? 'Show this promotion on the menu again'
-        : 'Hide this promotion from the menu without publishing';
+        ? 'This promotion is marked paused and still shows on the menu'
+        : 'Mark this promotion paused. It stays on the menu';
     }
     var toggle = card.querySelector('[data-promo-pause-toggle]');
     if (toggle) {

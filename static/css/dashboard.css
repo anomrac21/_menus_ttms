@@ -2596,6 +2596,36 @@ html:has(.dashboard-control-room)::after {
   color: var(--dash-success);
 }
 
+.dashboard-orders-list .dashboard-order-ticket-head {
+  justify-content: flex-start;
+}
+
+.dashboard-order-adapter--wait {
+  border-color: color-mix(in srgb, var(--dash-warning) 32%, transparent);
+  background: color-mix(in srgb, var(--dash-warning) 12%, transparent);
+  color: var(--dash-ink);
+}
+
+.dashboard-order-adapter-label {
+  font-weight: 750;
+  margin-right: 0.2rem;
+}
+
+.dashboard-order-age {
+  margin-left: auto;
+  color: var(--dash-ink-muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.dashboard-orders-live {
+  margin: 0.15rem 0 0;
+  color: var(--dash-ink-muted);
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
 .dashboard-order-adapter--fail {
   border-color: color-mix(in srgb, var(--dash-error) 40%, transparent);
   background: color-mix(in srgb, var(--dash-error) 10%, var(--dash-surface));

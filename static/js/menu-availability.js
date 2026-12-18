@@ -106,16 +106,11 @@
       if (!isPromoPath(url)) return;
       var paused = isSoldOut(url);
       slide.setAttribute('data-promo-paused', paused ? 'true' : 'false');
-      if (paused) {
-        slide.hidden = true;
-        slide.classList.add('ads-reels-slide--hidden', 'ads-reels-slide--paused');
-      } else {
-        slide.classList.remove('ads-reels-slide--paused');
-        // Day filter owns un-hiding when a schedule exists; otherwise show.
-        if (!slide.hasAttribute('data-daysofweek')) {
-          slide.hidden = false;
-          slide.classList.remove('ads-reels-slide--hidden');
-        }
+      slide.classList.toggle('ads-reels-slide--paused', paused);
+      // A paused flag must not remove the slide. The Promotions heading still counts it.
+      if (!slide.hasAttribute('data-daysofweek')) {
+        slide.hidden = false;
+        slide.classList.remove('ads-reels-slide--hidden');
       }
     });
     closeReelsIfNoVisibleSlides();

@@ -858,6 +858,21 @@ html.menu-nav-smooth .menu-reels-track {
         justify-self: stretch;
         border-radius: 0;
     }
+
+    /* Full keeps dish slides full-screen. An open section title is the same compact block as List and Grid. */
+    html.menu-nav-smooth[data-menu-layout="mobile"] #menu-reels-track .menu-header.menu-reels-slide:not(.is-section-collapsed) {
+        height: auto;
+        min-height: 0;
+        max-height: none;
+        scroll-snap-align: none;
+        scroll-snap-stop: normal;
+    }
+
+    html.menu-nav-smooth[data-menu-layout="mobile"] #menu-reels-track .menu-header.menu-reels-slide:not(.is-section-collapsed) .menu-header__link {
+        flex: 0 0 auto;
+        height: auto;
+        min-height: 0;
+    }
 }
 
 /* List cards keep the phone row order at every width: title on its own line, thumb under it. */
@@ -3330,7 +3345,7 @@ body.menu-nav-smooth .main--home .menu-reels-track .menu-header.menu-reels-slide
     }
 }
 
-html #menu-reels-track[data-home-reels="1"]:has(.menu-header[data-promo-section="1"]:not(.is-section-collapsed)) .ads-reels-slide:not(.ads-reels-slide--paused):not(.menu-ad-scroll-end) {
+html #menu-reels-track[data-home-reels="1"]:has(.menu-header[data-section-slug="promotions"]:not(.is-section-collapsed), .menu-header[data-promo-section="1"]:not(.is-section-collapsed)) .ads-reels-slide:not(.menu-ad-scroll-end) {
     display: flex !important;
     visibility: visible !important;
     grid-column: 1 / -1 !important;

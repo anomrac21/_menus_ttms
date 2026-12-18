@@ -430,7 +430,7 @@ class ClientAdManager {
     if (!scope) return;
 
     const day = this.currentDay || new Date().toLocaleDateString('en-US', { weekday: 'long' });
-    // Include slides without daysofweek so paused shared promos still hide.
+    // Day schedule can hide a slide. A pause flag does not.
     const slides = scope.querySelectorAll('article.ads-reels-slide');
     let visible = 0;
 
@@ -456,7 +456,7 @@ class ClientAdManager {
         days = [];
       }
       const paused = isPaused(slide);
-      const show = !paused && (!days.length || days.includes(day));
+      const show = !days.length || days.includes(day);
       slide.hidden = !show;
       slide.classList.toggle('ads-reels-slide--hidden', !show);
       slide.classList.toggle('ads-reels-slide--paused', paused);

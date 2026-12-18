@@ -619,7 +619,7 @@
     bindQrChannelToggle();
     var html = '<table class="insights-table"><thead><tr><th>' + escapeHtml(label) + '</th><th>Count</th></tr></thead><tbody>';
     rows.forEach(function (row) {
-      var places = row.items || [];
+      var places = cleanPlaceItems(row.items || []);
       if (!places.length) {
         html += '<tr><td>' + escapeHtml(row.name) + '</td><td>' + escapeHtml(count(row.count)) + '</td></tr>';
         return;
@@ -1219,6 +1219,55 @@
     return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
   }
 
+  function isRestaurantLabel(name) {
+    var label = String(name || '').trim();
+    if (!label || label === 'Location not recorded') return false;
+    if (/[?=&#%]/.test(label)) return false;
+    var key = placeKey(label);
+    var blocked = {
+      delivery: 1, payment: 1, pay: 1, checkout: 1, order: 1, orders: 1,
+      forgotpassword: 1, password: 1, resetpassword: 1, login: 1, signup: 1,
+      cart: 1, dashboard: 1, notifications: 1, admin: 1, auth: 1, search: 1,
+      menu: 1, promotions: 1, locations: 1, api: 1, account: 1, profile: 1,
+      settings: 1, insights: 1, analytics: 1, contact: 1
+    };
+    return !blocked[key];
+  }
+
+  function cleanPlaceItems(items) {
+    var grouped = {};
+    var order = [];
+    function add(name, n) {
+      var label = String(name || '').trim() || 'Location not recorded';
+      n = Number(n) || 0;
+      if (n <= 0) return;
+      if (label !== 'Location not recorded' && !isRestaurantLabel(label)) label = 'Location not recorded';
+      var locs = configuredRestaurants();
+      if (locs.length && label !== 'Location not recorded') {
+        var key = placeKey(label);
+        var known = false;
+        locs.forEach(function (loc) {
+          if (placeKey(loc) === key) {
+            label = loc;
+            known = true;
+          }
+        });
+        if (!known) label = 'Location not recorded';
+      }
+      if (!grouped[label]) {
+        grouped[label] = 0;
+        order.push(label);
+      }
+      grouped[label] += n;
+    }
+    (items || []).forEach(function (item) {
+      add(item && item.name, item && item.count);
+    });
+    var recorded = order.filter(function (name) { return name !== 'Location not recorded'; });
+    if (grouped['Location not recorded']) recorded.push('Location not recorded');
+    return recorded.map(function (name) { return { name: name, count: grouped[name] }; });
+  }
+
   function behaviourLocations(data, menuDishes) {
     var rows = (data && data.locations) || [];
     var views = {};
@@ -1256,19 +1305,29 @@
         views: views[city] || views[slug] || 0
       });
     });
-    rows.forEach(function (row) {
-      var key = placeKey(row && row.name);
-      var name = String((row && row.name) || '').trim();
-      if (!key || !name || used[key]) return;
-      if (out.some(function (item) { return placeKey(item.name) === key; })) return;
-      out.push({ name: name, slug: '', visits: Number(row.count) || 0, views: views[key] || 0 });
-    });
-    var untagged = 0;
-    (menuDishes || []).forEach(function (dish) {
-      (dish.items || []).forEach(function (item) {
-        if (item && item.name === 'Location not recorded') untagged += Number(item.count) || 0;
+    if (!locs.length) {
+      rows.forEach(function (row) {
+        var key = placeKey(row && row.name);
+        var name = String((row && row.name) || '').trim();
+        if (!key || !name || used[key] || !isRestaurantLabel(name)) return;
+        if (out.some(function (item) { return placeKey(item.name) === key; })) return;
+        out.push({ name: name, slug: '', visits: Number(row.count) || 0, views: views[key] || 0 });
       });
+    }
+    var untagged = 0;
+    var taggedViews = 0;
+    (menuDishes || []).forEach(function (dish) {
+      var placed = 0;
+      (dish.items || []).forEach(function (item) {
+        var n = Number(item && item.count) || 0;
+        placed += n;
+        if (item && item.name === 'Location not recorded') untagged += n;
+      });
+      if ((Number(dish.count) || 0) > placed) untagged += (Number(dish.count) || 0) - placed;
     });
+    out.forEach(function (row) { taggedViews += Number(row.views) || 0; });
+    var viewGap = (Number(data && data.menuItemViews) || 0) - taggedViews - untagged;
+    if (viewGap > 0) untagged += viewGap;
     if (untagged) out.push({ name: 'Location not recorded', slug: '', visits: 0, views: untagged });
     return out;
   }
@@ -1611,51 +1670,34 @@
       }
       add(place, Number(row && row.count) || 0);
     });
-    var known = order.reduce(function (sum, name) { return sum + grouped[name]; }, 0);
-    var rest = (Number(total) || 0) - known;
-    if (rest > 0) add('Location not recorded', rest);
-    configuredRestaurants().forEach(function (name) {
-      if (!grouped[name]) {
-        grouped[name] = 0;
-        order.unshift(name);
-      }
-    });
-    var recorded = order.filter(function (name) { return name !== 'Location not recorded'; });
-    if (grouped['Location not recorded']) recorded.push('Location not recorded');
-    return recorded.map(function (name) { return { name: name, count: grouped[name] || 0 }; });
+    return cleanPlaceItems(order.map(function (name) { return { name: name, count: grouped[name] || 0 }; }).concat(
+      (Number(total) || 0) > order.reduce(function (sum, name) { return sum + grouped[name]; }, 0)
+        ? [{ name: 'Location not recorded', count: (Number(total) || 0) - order.reduce(function (sum, name) { return sum + grouped[name]; }, 0) }]
+        : []
+    ));
   }
 
-  function dishViewPlaces() {
-    var totals = {};
-    var order = [];
-    function add(name, n) {
-      var label = String(name || '').trim();
-      if (!label) return;
-      if (!totals[label]) {
-        totals[label] = 0;
-        order.push(label);
-      }
-      totals[label] += n;
-    }
+  function dishViewPlaces(total) {
+    var items = [];
     ((shell() && shell()._menuDishes) || []).forEach(function (dish) {
+      var placed = 0;
       (dish.items || []).forEach(function (item) {
-        add(item.name, Number(item.count) || 0);
+        placed += Number(item && item.count) || 0;
+        items.push(item);
       });
+      var gap = (Number(dish.count) || 0) - placed;
+      if (gap > 0) items.push({ name: 'Location not recorded', count: gap });
     });
-    configuredRestaurants().forEach(function (name) {
-      if (!totals[name]) {
-        totals[name] = 0;
-        order.unshift(name);
-      }
-    });
-    var recorded = order.filter(function (name) { return name !== 'Location not recorded'; });
-    if (totals['Location not recorded']) recorded.push('Location not recorded');
-    return recorded.map(function (name) { return { name: name, count: totals[name] || 0 }; });
+    var cleaned = cleanPlaceItems(items);
+    var known = cleaned.reduce(function (sum, row) { return sum + row.count; }, 0);
+    var rest = (Number(total) || 0) - known;
+    if (rest > 0) cleaned = cleanPlaceItems(cleaned.concat([{ name: 'Location not recorded', count: rest }]));
+    return cleaned;
   }
 
   function funnelStepPlaces(step) {
     var id = String((step && step.id) || '');
-    if (id === 'item_views') return dishViewPlaces();
+    if (id === 'item_views') return dishViewPlaces(step && step.count);
     if (id === 'cart_adds' || id === 'order_clicks') return placeRowsFromNames(step.items, step.count);
     return [];
   }
@@ -2108,7 +2150,7 @@
     return (
       '<ul class="insights-report-list">' +
       rows.map(function (row) {
-        var items = row.items || [];
+        var items = cleanPlaceItems(row.items || []);
         if (!items.length) {
           return '<li><span>' + escapeHtml(row.name) + '</span><strong>' + escapeHtml(row.value) + '</strong></li>';
         }
