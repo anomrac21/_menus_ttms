@@ -988,9 +988,7 @@
   function printerTrustMessage(ip) {
     if (isAppleTouch()) {
       return (
-        'iPhone and iPad cannot print until this device trusts the printer. Tap Trust printer and install the certificate. Then open Settings, General, About, Certificate Trust Settings, and turn on trust for ' +
-        ip +
-        '. Come back here and tap Refresh.'
+        'iPhone and iPad cannot print until this device trusts the printer. Tap Trust printer and install the profile. Then open Settings, General, About, Certificate Trust Settings, and turn on TTMenus Kitchen Printer CA. Come back here and tap Refresh.'
       );
     }
     return 'Could not print to ' + ip + '. Keep this tablet on the restaurant Wi-Fi and allow local network access.';
