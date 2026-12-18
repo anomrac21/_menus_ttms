@@ -532,6 +532,13 @@
         return { state: 'connected', text: 'Printer ready', title: 'This tablet can print to the kitchen printer on the restaurant Wi-Fi.' };
       }
       if (networkPrinterState === 'blocked') {
+        if (isAppleTouch()) {
+          return {
+            state: 'offline',
+            text: 'Trust printer',
+            title: 'iPhone and iPad must trust the printer certificate before Safari can print.',
+          };
+        }
         return { state: 'offline', text: 'Allow printer', title: 'Allow local network access so this tablet can print to the kitchen printer.' };
       }
       return { state: 'connecting', text: 'Printer on Wi-Fi', title: 'Keep this tablet on the restaurant Wi-Fi. The kitchen page prints to the printer IP.' };
@@ -973,6 +980,22 @@
     );
   }
 
+  function isAppleTouch() {
+    var ua = navigator.userAgent || '';
+    return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+
+  function printerTrustMessage(ip) {
+    if (isAppleTouch()) {
+      return (
+        'iPhone and iPad cannot print until this device trusts the printer. Tap Trust printer and install the certificate. Then open Settings, General, About, Certificate Trust Settings, and turn on trust for ' +
+        ip +
+        '. Come back here and tap Refresh.'
+      );
+    }
+    return 'Could not print to ' + ip + '. Keep this tablet on the restaurant Wi-Fi and allow local network access.';
+  }
+
   function eposUrl(ip, secure) {
     return (
       (secure ? 'https://' : 'http://') +
@@ -1007,30 +1030,43 @@
     return true;
   }
 
+  async function sendEpos(ip, soap) {
+    if (isAppleTouch()) return postEpos(ip, soap, true);
+    try {
+      return await postEpos(ip, soap, false);
+    } catch (httpErr) {
+      return postEpos(ip, soap, true);
+    }
+  }
+
   async function printWithEpos(order, ip) {
     var soap = eposSoap(receiptEposXml(order, await pickupCode(order)));
     try {
-      await postEpos(ip, soap, false);
-    } catch (httpErr) {
-      try {
-        await postEpos(ip, soap, true);
-      } catch (_) {
-        networkPrinterState = 'blocked';
-        paintAllowPrinter(true);
-        throw new Error(
-          'Could not print to ' +
-            ip +
-            '. Keep this tablet on the restaurant Wi-Fi and allow local network access.'
-        );
-      }
+      await sendEpos(ip, soap);
+    } catch (_) {
+      networkPrinterState = 'blocked';
+      paintAllowPrinter(true);
+      lastRefreshError = printerTrustMessage(ip);
+      paintStatus();
+      throw new Error(printerTrustMessage(ip));
     }
   }
 
   function paintAllowPrinter(show) {
     var btn = $('ttms-kitchen-allow-printer');
     if (!btn) return;
+    btn.textContent = isAppleTouch() ? 'Trust printer' : 'Allow printer';
     if (show && networkPrinterConfigured()) btn.removeAttribute('hidden');
     else btn.setAttribute('hidden', '');
+  }
+
+  function openPrinterTrust(ip) {
+    if (!ip) return;
+    if (isAppleTouch()) {
+      window.location.href = '/kitchen/printer-' + ip + '.mobileconfig';
+      return;
+    }
+    window.open('https://' + ip + '/', 'ttms-printer-trust');
   }
 
   async function localNetworkPermission() {
@@ -1047,18 +1083,16 @@
     if (!ip) return false;
     var soap = eposSoap('<epos-print xmlns="http://www.epson-pos.com/schemas/2011/03/epos-print"></epos-print>');
     try {
-      await postEpos(ip, soap, false);
+      await sendEpos(ip, soap);
+      lastRefreshError = '';
+      paintStatus();
       return true;
     } catch (_) {
-      try {
-        await postEpos(ip, soap, true);
-        return true;
-      } catch (__) {
-        networkPrinterState = 'blocked';
-        paintAllowPrinter(true);
-        paintStatus();
-        return false;
-      }
+      networkPrinterState = 'blocked';
+      lastRefreshError = printerTrustMessage(ip);
+      paintAllowPrinter(true);
+      paintStatus();
+      return false;
     }
   }
 
@@ -1524,11 +1558,18 @@
     var allowBtn = $('ttms-kitchen-allow-printer');
     if (allowBtn) {
       allowBtn.addEventListener('click', function () {
-        probeNetworkPrinter(firstNetworkPrinterIp()).then(function () {
-          refresh();
+        var ip = firstNetworkPrinterIp();
+        if (isAppleTouch()) openPrinterTrust(ip);
+        probeNetworkPrinter(ip).then(function (ok) {
+          if (ok) refresh();
         });
       });
     }
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState !== 'visible' || !isAppleTouch() || !networkPrinterConfigured()) return;
+      if (networkPrinterState !== 'blocked' && networkPrinterState !== 'unknown') return;
+      probeNetworkPrinter(firstNetworkPrinterIp());
+    });
     var location = $('dashboardKitchenLocation');
     if (location) {
       location.addEventListener('change', function () {
