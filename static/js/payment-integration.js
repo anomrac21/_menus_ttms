@@ -107,6 +107,16 @@
     return Math.abs(h).toString(36);
   }
 
+  function cartSignature(context) {
+    var items = context && context.items && Array.isArray(context.items)
+      ? context.items.map(function (i) {
+          return [i.item || i.name || '', i.quantity, i.price].join(':');
+        })
+      : [];
+    var amount = context && context.amount != null ? Number(context.amount).toFixed(2) : '';
+    return hashString(amount + '|' + JSON.stringify(items));
+  }
+
   function buildIdempotencyKey(context) {
     if (context && context.idempotencyKey) {
       return context.idempotencyKey;
@@ -135,9 +145,33 @@
       amount: record.amount || prev.amount,
       currency: record.currency || prev.currency || 'TTD',
       paidAt: record.paidAt || prev.paidAt || new Date().toISOString(),
-      orderPlaced: record.orderPlaced === true || prev.orderPlaced === true
+      orderPlaced: record.orderPlaced === true || prev.orderPlaced === true,
+      cartSignature: record.cartSignature || prev.cartSignature || ''
     };
     writePaidMap(map);
+  }
+
+  function findPaidForContext(context) {
+    var map = readPaidMap();
+    var key = buildIdempotencyKey(context);
+    if (map[key] && map[key].status === 'succeeded' && map[key].orderPlaced !== true) {
+      return { idempotencyKey: key, entry: map[key] };
+    }
+    var sig = cartSignature(context);
+    var amount = context && context.amount != null ? Number(context.amount).toFixed(2) : '';
+    var amountMatches = [];
+    var signatureMatch = null;
+    Object.keys(map).forEach(function (k) {
+      var entry = map[k];
+      if (!entry || entry.status !== 'succeeded' || entry.orderPlaced === true) return;
+      if (entry.cartSignature && entry.cartSignature === sig) signatureMatch = { idempotencyKey: k, entry: entry };
+      if (amount && entry.amount != null && Number(entry.amount).toFixed(2) === amount) {
+        amountMatches.push({ idempotencyKey: k, entry: entry });
+      }
+    });
+    if (signatureMatch) return signatureMatch;
+    if (amountMatches.length === 1) return amountMatches[0];
+    return null;
   }
 
   function latestUnplacedPaid() {
@@ -232,7 +266,7 @@
 
     var pending = readPending();
     var unplaced = latestUnplacedPaid();
-    var paymentId = (pending && pending.paymentId) || (unplaced && unplaced.paymentId) || '';
+    var paymentId = (unplaced && unplaced.paymentId) || (pending && pending.paymentId) || '';
     if (!paymentId) return;
 
     var status = null;
@@ -762,18 +796,21 @@
       if (!isEnabled()) return true;
       context = context || this.getOrderPaymentContext();
       var key = buildIdempotencyKey(context);
+      var matched = findPaidForContext(context);
       var pending = readPending();
-      var paymentId = (pending && pending.idempotencyKey === key && pending.paymentId)
-        ? pending.paymentId
-        : '';
+      var paymentId = matched && matched.entry && matched.entry.paymentId ? matched.entry.paymentId : '';
+      if (!paymentId && pending && pending.idempotencyKey === key && pending.paymentId) {
+        paymentId = pending.paymentId;
+      }
       if (!paymentId && isLocallyPaid(key)) {
         var entry = readPaidMap()[key];
         paymentId = entry && entry.paymentId ? entry.paymentId : '';
       }
+      var paidKey = (matched && matched.idempotencyKey) || key;
       // Never trust local "paid" alone — verify with payment-service so we always
       // open the hosted page when the charge is not actually succeeded.
       if (paymentId) {
-        return verifyPaid(key, paymentId);
+        return verifyPaid(paidKey, paymentId);
       }
       return false;
     },
@@ -822,6 +859,7 @@
           amount: context.amount,
           currency: context.currency || 'TTD',
           returnPath: window.location.pathname + window.location.search,
+          cartSignature: cartSignature(context),
           onSuccess: null
         });
 
@@ -831,7 +869,8 @@
             paymentId: payment.payment_id,
             status: payment.status,
             amount: context.amount,
-            currency: context.currency
+            currency: context.currency,
+            cartSignature: cartSignature(context)
           });
           writePending(null);
           closeModal();
@@ -1011,7 +1050,8 @@
             paymentId: paymentId,
             status: status.status,
             amount: status.amount && status.amount.value,
-            currency: status.amount && status.amount.currency
+            currency: status.amount && status.amount.currency,
+            cartSignature: pending && pending.cartSignature
           });
           verified = true;
         } else if (status && status.status === 'requires_action') {
