@@ -2811,7 +2811,7 @@ async function ttmsSubmitOrderTicket() {
 		tax: Number(vatcost) || 0,
 		service_charge: Number(servicecost) || 0,
 		total: Number(price) + Number(vatcost) + Number(servicecost),
-		order_ref: 'TTM-' + Date.now(),
+		order_ref: ttmsCheckoutOrderRef(),
 		loyverse_receipt_mode: ttmsReceiptMode(),
 		kitchen_print: oc.kitchenPrint !== false,
 		payment_id: dineInPayingCash()
@@ -3037,12 +3037,30 @@ function setTableNumber(tableNumber) {
 	updateCartLocationDisplay();
 }
 
+function ttmsCheckoutOrderRef() {
+	var pay = window.PaymentIntegration && typeof window.PaymentIntegration.currentPaymentId === 'function'
+		? String(window.PaymentIntegration.currentPaymentId() || '').trim()
+		: '';
+	if (pay) return ('TTM-' + pay).slice(0, 64);
+	try {
+		var saved = sessionStorage.getItem('ttms_checkout_order_ref') || '';
+		if (saved) return saved;
+		var ref = 'TTM-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+		sessionStorage.setItem('ttms_checkout_order_ref', ref);
+		return ref;
+	} catch (_) {
+		return 'TTM-' + Date.now();
+	}
+}
+
 function ttmsPlacePaidOrderWhenReady() {
+	if (window.ttmsPaidPlaceQueued) return;
 	var place = false;
 	try {
 		place = sessionStorage.getItem('ttms_place_paid_order') === '1';
 	} catch (_) {}
 	if (!place) return;
+	window.ttmsPaidPlaceQueued = true;
 	try {
 		sessionStorage.removeItem('ttms_place_paid_order');
 	} catch (_) {}
@@ -3161,6 +3179,8 @@ function ttmsSetConfirmOrderBusy(busy) {
 }
 
 async function confirmSendOrder(){
+	if (window.ttmsOrderPlaceInFlight) return;
+	window.ttmsOrderPlaceInFlight = true;
 	if (typeof window.trackOrderSubmission === 'function') {
 		const locationSelect = document.getElementById('locationSelect');
 		const selectedLocation = locationSelect ? locationSelect.options[locationSelect.selectedIndex]?.text : 'Unknown';
@@ -3180,6 +3200,7 @@ async function confirmSendOrder(){
 		&& !(await window.OrderClient.ensureSignedIn());
 	if (needsAccount) {
 		ttmsCloseReservedWhatsAppTab();
+		window.ttmsOrderPlaceInFlight = false;
 		await window.OrderClient.requireSignIn();
 		return;
 	}
@@ -3210,6 +3231,9 @@ async function confirmSendOrder(){
 		}
 		alert('Order placed. Ticket #' + ticket + extra);
 		try {
+			sessionStorage.removeItem('ttms_checkout_order_ref');
+		} catch (_) {}
+		try {
 			if (typeof saveCart === 'function') {
 				order = [];
 				saveCart();
@@ -3219,6 +3243,7 @@ async function confirmSendOrder(){
 		} catch (_) {}
 	} else if (result && result.skipped && result.reason === 'auth') {
 		ttmsCloseReservedWhatsAppTab();
+		window.ttmsOrderPlaceInFlight = false;
 		return;
 	} else if (result && result.skipped && result.reason === 'guest_whatsapp') {
 		// WhatsApp already opened for a guest who is not signed in.
@@ -3251,6 +3276,7 @@ async function confirmSendOrder(){
 		} else {
 			alert('Could not place order. Sign in and try again.');
 		}
+		window.ttmsOrderPlaceInFlight = false;
 		return;
 	}
 
@@ -3265,6 +3291,7 @@ async function confirmSendOrder(){
 
 	currentOrderType = 'takeaway';
 	currentTableNumber = '';
+	window.ttmsOrderPlaceInFlight = false;
 }
 
 //Dine modes

@@ -313,13 +313,19 @@
     }
     var hasCart = cartHasItems();
     showPaidOrderNotice(unplacedPaidMessage(hasCart), paymentId);
-    if (hasCart) {
+    if (hasCart && !window.ttmsPaidPlaceQueued && !window.ttmsOrderPlaceInFlight) {
+      var alreadyQueued = false;
       try {
-        sessionStorage.setItem('ttms_place_paid_order', '1');
+        alreadyQueued = sessionStorage.getItem('ttms_place_paid_order') === '1';
       } catch (_) {}
-      try {
-        window.dispatchEvent(new Event('ttms-paid-order-unplaced'));
-      } catch (_) {}
+      if (!alreadyQueued) {
+        try {
+          sessionStorage.setItem('ttms_place_paid_order', '1');
+        } catch (_) {}
+        try {
+          window.dispatchEvent(new Event('ttms-paid-order-unplaced'));
+        } catch (_) {}
+      }
     }
   }
 
