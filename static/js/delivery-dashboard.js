@@ -131,16 +131,8 @@
           }));
         }
         if (o.status === 'ready') {
-          actions.appendChild(actionBtn('Scan driver code', 'btn-dash btn-dash-primary', function () {
-            return openCodeScan('Point the camera at the driver’s pickup code', function (token) {
-              return DeliveryClient.scanPickup(token);
-            }).then(function () {
-              refresh(listEl);
-            });
-          }));
-          actions.appendChild(actionBtn('Show pickup code', 'btn-dash btn-dash-secondary', async function () {
-            var res = await DeliveryClient.getClientPickupQR(o.id);
-            showCode('Your restaurant code', res && (res.code || res.token), res && (res.code || res.token));
+          actions.appendChild(actionBtn('Driver scans receipt', 'btn-dash btn-dash-secondary', function () {
+            alert('This delivery closes when the driver scans the receipt QR. The customer can scan that same QR to collect at the restaurant.');
           }));
         }
         if (['awaiting_client', 'preparing', 'ready', 'delivering', 'picked_up', 'payment_pending'].indexOf(o.status) >= 0) {

@@ -152,8 +152,9 @@
 
   function kitchenHint(status) {
     var key = String(status || '').toLowerCase();
-    if (key === 'ready') return 'Your order is ready. Show this ticket at pickup.';
-    if (key === 'paid') return 'Paid. Thank you: keep this ticket if you need a reprint.';
+    if (key === 'ready') return 'Your order is ready. Show the receipt QR, or open Pick up on this ticket.';
+    if (key === 'paid') return 'Paid. The ticket stays open until pickup or a driver scan.';
+    if (key === 'closed') return 'This order was collected.';
     if (key === 'cancelled') return 'This order was cancelled.';
     if (key === 'open') return 'The kitchen has your ticket. This updates when it is ready.';
     return 'Live status for this order.';
@@ -615,7 +616,15 @@
       escapeHtml(formatMoney(o.currency, o.total)) +
       '</div>' +
       (lines ? '<div class="cart-order-row__lines">' + escapeHtml(lines) + '</div>' : '') +
-      '</button></li>'
+      '</button>' +
+      (o.handoff_code && (o.status === 'open' || o.status === 'ready')
+        ? '<a class="cart-order-row__pickup" href="/pickup/?code=' +
+          encodeURIComponent(o.handoff_code) +
+          '">Pick up with code ' +
+          escapeHtml(o.handoff_code) +
+          '</a>'
+        : '') +
+      '</li>'
     );
   }
 

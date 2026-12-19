@@ -230,7 +230,7 @@
       var meta = [ticket, place, money, driver].filter(Boolean).join(' · ');
       return (
         '<li>' +
-        '<a class="dashboard-delivery-active-row" href="/delivery-orders/" data-id="' + escapeHtml(order.id) + '">' +
+        '<a class="dashboard-delivery-active-row" href="/dashboard/orders/?tab=delivery" data-id="' + escapeHtml(order.id) + '">' +
         '<span class="dashboard-delivery-active-status">' + escapeHtml(deliveryLabel(order.status)) + '</span>' +
         '<span class="dashboard-delivery-active-copy">' +
         '<strong>' + escapeHtml(name) + '</strong>' +

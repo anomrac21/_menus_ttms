@@ -1,13 +1,58 @@
 {{ define "main" }}
+{{- $ds := site.Params.deliveryService | default dict -}}
+{{- $deliveryOn := and (default false site.Params.features.delivery) (default false $ds.enabled) -}}
+{{- $ms := site.Params.mapService | default dict -}}
+{{- $osrm := site.Params.osrm | default dict -}}
+{{- $mappin := site.Data.mappin | default dict -}}
+{{- $osrmUrl := printf "%s/route/v1" ($osrm.url | default "https://osrm.ttmenus.com" | strings.TrimSuffix "/") -}}
 <div class="dashboard-orders-page dashboard-control-room" id="dashboardOrdersPage">
   {{ partial "dashboard/subpage-header.html" (dict
     "kicker" "Open tickets"
     "toolbarLabel" "Orders toolbar"
     "closeTitle" "Close orders"
-    "buttons" (slice (dict "href" "/dashboard/kitchen/" "label" "Kitchen" "class" "btn-dash btn-dash-secondary" "title" "Kitchen station"))
   ) }}
 
   <main class="dashboard-orders-main" id="main">
+    <section class="dashboard-kitchen-station" id="dashboardKitchenPage" aria-labelledby="kitchen-station-heading">
+      <div class="dashboard-kitchen-station-head">
+        <div class="dashboard-kitchen-station-title">
+          <h2 id="kitchen-station-heading" class="dashboard-card-title dashboard-kitchen-heading">
+            <i class="fa fa-print dashboard-kitchen-station-icon" aria-hidden="true"></i>
+            Kitchen printer
+          </h2>
+          <label class="dashboard-kitchen-filter">
+            <span class="visually-hidden">Print location</span>
+            <select id="dashboardKitchenLocation">
+              <option value="">All locations</option>
+            </select>
+          </label>
+          <button type="button" class="btn-dash btn-dash-primary dashboard-kitchen-refresh" id="ttms-kitchen-refresh"><i class="fa fa-refresh" aria-hidden="true"></i> Refresh printer</button>
+          <button type="button" class="btn-dash btn-dash-secondary" id="ttms-kitchen-allow-printer" hidden>Allow printer</button>
+        </div>
+        <div class="dashboard-kitchen-badges" id="dashboardKitchenBadges" role="status" aria-live="polite">
+          <span class="dashboard-kitchen-badge" data-badge="qz" data-state="unused">
+            <span class="dashboard-kitchen-badge-dot" aria-hidden="true"></span>
+            <span class="dashboard-kitchen-badge-text">QZ not used</span>
+          </span>
+          <span class="dashboard-kitchen-badge" data-badge="queue" data-state="idle">
+            <span class="dashboard-kitchen-badge-text">Idle</span>
+          </span>
+          <span class="dashboard-kitchen-badge" data-badge="printed" data-state="printed" hidden>
+            <span class="dashboard-kitchen-badge-text">Printed</span>
+          </span>
+          <span class="dashboard-kitchen-badge" data-badge="location" data-state="all">
+            <span class="dashboard-kitchen-badge-text">All locations</span>
+          </span>
+          <span class="dashboard-kitchen-badge" data-badge="printer" data-state="unset">
+            <span class="dashboard-kitchen-badge-dot" aria-hidden="true"></span>
+            <span class="dashboard-kitchen-badge-text">No printer configured</span>
+          </span>
+        </div>
+        <p class="dashboard-kitchen-error" id="dashboardKitchenError" hidden></p>
+      </div>
+      <div id="ttms-kitchen-list" class="dashboard-kitchen-list" hidden></div>
+    </section>
+
     <section class="dashboard-orders-inbox" aria-labelledby="orders-inbox-heading">
       <div class="dashboard-orders-inbox-head">
         <div class="dashboard-orders-inbox-copy">
@@ -15,7 +60,7 @@
             <i class="fa fa-ticket dashboard-orders-inbox-icon" aria-hidden="true"></i>
             Orders inbox
           </h2>
-          <p class="dashboard-card-desc dashboard-orders-status" id="dashboardOrdersStatus">Tickets from the menu cart.</p>
+          <p class="dashboard-card-desc dashboard-orders-status" id="dashboardOrdersStatus">Paid tickets stay here until pickup or a driver scan.</p>
           <p class="dashboard-orders-live" id="dashboardOrdersLive" hidden>Live</p>
         </div>
         <label class="dashboard-orders-filter">
@@ -24,19 +69,79 @@
             <option value="">All locations</option>
           </select>
         </label>
-        <div class="dashboard-orders-filter dashboard-orders-status-filters" id="dashboardOrdersFilter" role="tablist" aria-label="Status">
-          <button type="button" class="dashboard-orders-status-filter is-active" role="tab" aria-selected="true" data-orders-status="" id="dashboardOrdersFilter-active">Open + ready</button>
-          <button type="button" class="dashboard-orders-status-filter" role="tab" aria-selected="false" data-orders-status="open" id="dashboardOrdersFilter-open">Open</button>
-          <button type="button" class="dashboard-orders-status-filter" role="tab" aria-selected="false" data-orders-status="ready" id="dashboardOrdersFilter-ready">Ready</button>
-          <button type="button" class="dashboard-orders-status-filter" role="tab" aria-selected="false" data-orders-status="paid" id="dashboardOrdersFilter-paid">Paid</button>
-          <button type="button" class="dashboard-orders-status-filter" role="tab" aria-selected="false" data-orders-status="cancelled" id="dashboardOrdersFilter-cancelled">Cancelled</button>
-          <button type="button" class="dashboard-orders-status-filter" role="tab" aria-selected="false" data-orders-status="all" id="dashboardOrdersFilter-all">All</button>
+        <div class="dashboard-orders-filter dashboard-orders-status-filters" id="dashboardOrdersFilter" role="tablist" aria-label="Order inbox">
+          <button type="button" class="dashboard-orders-status-filter is-active" role="tab" aria-selected="true" data-orders-lane="all" id="dashboardOrdersFilter-all">All</button>
+          <button type="button" class="dashboard-orders-status-filter" role="tab" aria-selected="false" data-orders-lane="kitchen" id="dashboardOrdersFilter-kitchen">Kitchen</button>
+          <button type="button" class="dashboard-orders-status-filter" role="tab" aria-selected="false" data-orders-lane="pickup" id="dashboardOrdersFilter-pickup">Pickup</button>
+          <button type="button" class="dashboard-orders-status-filter" role="tab" aria-selected="false" data-orders-lane="delivery" id="dashboardOrdersFilter-delivery">Delivery</button>
+          <button type="button" class="dashboard-orders-status-filter" role="tab" aria-selected="false" data-orders-lane="closed" id="dashboardOrdersFilter-closed">Closed</button>
         </div>
         <button type="button" class="btn-dash btn-dash-primary dashboard-orders-refresh" id="ttms-orders-refresh"><i class="fa fa-refresh" aria-hidden="true"></i> Refresh</button>
       </div>
       <div id="ttms-orders-list" class="dashboard-orders-list"></div>
     </section>
+
+    {{- if $deliveryOn }}
+    <section class="dashboard-settings-panel dashboard-settings-panel--delivery" id="ttms-delivery-orders-panel" aria-labelledby="delivery-inbox-heading">
+      <div class="dashboard-settings-panel-head">
+        <span class="dashboard-settings-panel-icon" aria-hidden="true"><i class="fa fa-truck"></i></span>
+        <div class="dashboard-settings-panel-head-text">
+          <h2 id="delivery-inbox-heading" class="dashboard-analytics-heading">Delivery fleet</h2>
+          <p class="dashboard-settings-lead">Accept a driver, mark the job ready, and track pickup. The driver scans the receipt QR. The customer can scan that same QR to collect here.</p>
+        </div>
+        <label class="ttms-delivery-auto-accept" for="ttms-delivery-auto-accept">
+          <input type="checkbox" id="ttms-delivery-auto-accept">
+          <span>Auto-accept drivers</span>
+        </label>
+        <button type="button" class="btn-dash btn-dash-primary" id="ttms-delivery-refresh"><i class="fa fa-refresh" aria-hidden="true"></i> Refresh</button>
+      </div>
+      <div id="ttms-delivery-orders" class="ttms-delivery-orders">
+        <div id="ttms-delivery-orders-list" class="ttms-delivery-orders-list"></div>
+      </div>
+    </section>
+    {{- end }}
   </main>
 </div>
+{{- if $deliveryOn }}
+<link rel="stylesheet" href="{{ partial "head/asset-url.html" "/css/delivery.css" }}">
+{{ partial "features/delivery_map.html" . }}
+<script>
+window.DELIVERY_CONFIG = {
+  enabled: true,
+  apiUrl: {{ ($ds.apiUrl | default "https://delivery.ttmenus.com/api/v1") | jsonify | safeJS }},
+  wsUrl: {{ ($ds.wsUrl | default "wss://delivery.ttmenus.com/api/v1") | jsonify | safeJS }},
+  clientId: {{ (site.Params.contentManagement.clientId | default site.Params.ads.clientId | default "") | jsonify | safeJS }},
+  clientDomain: {{ (site.Params.notifications.clientDomain | default "") | jsonify | safeJS }},
+  restaurantName: {{ site.Title | jsonify | safeJS }},
+  currency: {{ ($ds.currency | default "TTD") | jsonify | safeJS }},
+  deliveryFee: {{ default 30 $ds.deliveryFee }},
+  mapServiceUrl: {{ ($ms.url | default "https://maps.ttmenus.com") | jsonify | safeJS }},
+  dataSource: {{ ($ms.dataSource | default "trinidad-tobago") | jsonify | safeJS }},
+  osrmUrl: {{ $osrmUrl | jsonify | safeJS }},
+  dayStyle: {{ ($ms.dayStyle | default "/src/map/styles/ttmenus-day.json") | jsonify | safeJS }},
+  nightStyle: {{ ($ms.nightStyle | default "/src/map/styles/ttmenus-dark.json") | jsonify | safeJS }},
+  mappin: {
+    url: "/branding/mappin.webp",
+    fill: {{ (default "#000000" $mappin.fill) | jsonify | safeJS }},
+    border: {{ (default "#ffffff" $mappin.border) | jsonify | safeJS }},
+    borderWidth: {{ default 2 $mappin.border_width }}
+  }
+};
+</script>
+<script src="{{ partial "head/asset-url.html" "/js/vendor/jsQR.js" }}" defer></script>
+<script src="{{ partial "head/asset-url.html" "/js/delivery-client.js" }}" defer></script>
+<script src="{{ partial "head/asset-url.html" "/js/delivery-dashboard.js" }}" defer></script>
+{{- end }}
+<script src="{{ partial "head/asset-url.html" "/js/vendor/qrcode.js" }}" defer></script>
+<script src="{{ partial "head/asset-url.html" "/js/ttms-code.js" }}" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/qz-tray@2.2.4/qz-tray.js" defer></script>
+<script src="{{ partial "head/asset-url.html" "/js/order-kitchen.js" }}" defer></script>
 <script src="{{ partial "head/asset-url.html" "/js/order-dashboard.js" }}" defer></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  if (window.DeliveryDashboard && typeof DeliveryDashboard.init === 'function') {
+    DeliveryDashboard.init();
+  }
+});
+</script>
 {{ end }}

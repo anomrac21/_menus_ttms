@@ -2810,6 +2810,9 @@ async function ttmsSubmitOrderTicket() {
 		order_ref: 'TTM-' + Date.now(),
 		loyverse_receipt_mode: ttmsReceiptMode(),
 		kitchen_print: oc.kitchenPrint !== false,
+		payment_id: window.PaymentIntegration && typeof window.PaymentIntegration.currentPaymentId === 'function'
+			? window.PaymentIntegration.currentPaymentId()
+			: '',
 	};
 	return window.OrderClient.create(payload).then(function (data) {
 		return { ok: true, data: data };

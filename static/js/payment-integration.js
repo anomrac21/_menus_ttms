@@ -1160,6 +1160,14 @@
       }
     },
 
+    currentPaymentId: function () {
+      var context = this.getOrderPaymentContext ? this.getOrderPaymentContext() : null;
+      var matched = context ? findPaidForContext(context) : null;
+      if (matched && matched.entry && matched.entry.paymentId) return matched.entry.paymentId;
+      var pending = readPending();
+      if (pending && pending.paymentId) return pending.paymentId;
+      return '';
+    },
     closeModal: closeModal,
     markPaid: markPaid,
     isLocallyPaid: isLocallyPaid,

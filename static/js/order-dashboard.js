@@ -150,8 +150,10 @@
       chips.push({ label: 'Loyverse', text: 'Sending to the register', kind: 'wait' });
     } else if (order.loyverse_error) {
       chips.push({ label: 'Loyverse', text: loyverseErrorLabel(order.loyverse_error), kind: 'fail' });
+    } else if (order.charged_at) {
+      chips.push({ label: 'Payment', text: 'Charged', kind: 'ok' });
     } else if (mode === 'on_payment') {
-      chips.push({ label: 'Loyverse', text: 'Sends when you charge', kind: 'wait' });
+      chips.push({ label: 'Loyverse', text: 'Sends when the order is paid', kind: 'wait' });
     } else if (mode === 'direct') {
       chips.push({ label: 'Loyverse', text: 'Sends as soon as the order is placed', kind: 'wait' });
     }
@@ -211,19 +213,35 @@
     }
   }
 
-  function selectOrdersStatus(status) {
+  function selectOrdersLane(lane) {
     var root = $('dashboardOrdersFilter');
     if (!root) return;
     var match = null;
-    root.querySelectorAll('[data-orders-status]').forEach(function (el) {
-      if (el.getAttribute('data-orders-status') === status) match = el;
+    root.querySelectorAll('[data-orders-lane]').forEach(function (el) {
+      if (el.getAttribute('data-orders-lane') === lane) match = el;
     });
     if (!match) return;
-    root.querySelectorAll('[data-orders-status]').forEach(function (el) {
+    root.querySelectorAll('[data-orders-lane]').forEach(function (el) {
       var on = el === match;
       el.classList.toggle('is-active', on);
       el.setAttribute('aria-selected', on ? 'true' : 'false');
     });
+    paintDeliveryPanel();
+  }
+
+  function requestedOrdersLane() {
+    try {
+      return String(new URLSearchParams(window.location.search).get('tab') || '').trim();
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function paintDeliveryPanel() {
+    var panel = $('ttms-delivery-orders-panel');
+    if (!panel) return;
+    var lane = selectedOrdersLane();
+    panel.hidden = lane !== 'delivery' && lane !== 'all';
   }
 
   function focusRequestedTicket() {
@@ -244,24 +262,46 @@
     }
   }
 
-  function selectedOrdersStatus() {
+  function selectedOrdersLane() {
     var root = $('dashboardOrdersFilter');
-    if (!root) return '';
-    if (root.tagName === 'SELECT') return root.value || '';
-    var active = root.querySelector('.dashboard-orders-status-filter.is-active[data-orders-status]');
-    if (!active) active = root.querySelector('[data-orders-status][aria-selected="true"]');
-    return active ? String(active.getAttribute('data-orders-status') || '') : '';
+    if (!root) return 'all';
+    var active = root.querySelector('.dashboard-orders-status-filter.is-active[data-orders-lane]');
+    if (!active) active = root.querySelector('[data-orders-lane][aria-selected="true"]');
+    return active ? String(active.getAttribute('data-orders-lane') || 'all') : 'all';
+  }
+
+  function selectedOrdersStatus() {
+    return selectedOrdersLane() === 'closed' ? 'closed' : '';
+  }
+
+  function orderLane(order) {
+    var fulfill = String((order && order.fulfillment) || '').toLowerCase();
+    if (fulfill === 'delivery') return 'delivery';
+    return 'pickup';
+  }
+
+  function filterOrdersForLane(orders, lane) {
+    if (!lane || lane === 'all' || lane === 'closed') return orders || [];
+    if (lane === 'kitchen') {
+      return (orders || []).filter(function (order) {
+        return order && order.kitchen_print !== false && String(order.print_status || '') !== 'skipped';
+      });
+    }
+    return (orders || []).filter(function (order) {
+      return orderLane(order) === lane;
+    });
   }
 
   function onOrdersStatusFilterClick(e) {
-    var btn = e.target.closest('[data-orders-status]');
+    var btn = e.target.closest('[data-orders-lane]');
     var root = $('dashboardOrdersFilter');
     if (!btn || !root || !root.contains(btn)) return;
-    root.querySelectorAll('[data-orders-status]').forEach(function (el) {
+    root.querySelectorAll('[data-orders-lane]').forEach(function (el) {
       var on = el === btn;
       el.classList.toggle('is-active', on);
       el.setAttribute('aria-selected', on ? 'true' : 'false');
     });
+    paintDeliveryPanel();
     refresh();
   }
 
@@ -334,6 +374,9 @@
     var msg;
     if (act === 'cancel') {
       msg = 'Are you sure you want to cancel ' + refText;
+      if (totalText) msg += ' (' + totalText + ')';
+    } else if (act === 'close') {
+      msg = 'Close ' + refText + ' now';
       if (totalText) msg += ' (' + totalText + ')';
     } else {
       msg = 'Are you sure you want to charge ' + refText;
@@ -425,6 +468,9 @@
             o.delivery_status,
             o.delivery_error,
             o.delivery_order_id,
+            o.charged_at,
+            o.handoff_code,
+            o.closed_at,
             o.updated_at,
           ].join(':');
         })
@@ -803,16 +849,26 @@
       })
       .join('');
     var status = o.status || 'open';
-    var closed = status === 'paid' || status === 'cancelled';
+    var closed = status === 'paid' || status === 'closed' || status === 'cancelled';
+    var delivery = String(o.fulfillment || '').toLowerCase() === 'delivery';
     var canNotify = !!o.customer_user_id;
     var age = ageLabel(o.created_at);
     var primary = '';
-    if (status === 'open') {
+    if (!closed && status === 'open') {
       primary =
         '<button type="button" class="btn-dash btn-dash-primary" data-act="ready">Mark ready</button>';
-    } else if (status === 'ready') {
-      primary =
-        '<button type="button" class="btn-dash btn-dash-primary" data-act="charge">Charge</button>';
+    }
+    if (!closed && !o.charged_at) {
+      primary +=
+        '<button type="button" class="btn-dash btn-dash-secondary" data-act="charge">Charge</button>';
+    }
+    if (!closed && !delivery) {
+      primary +=
+        '<button type="button" class="btn-dash btn-dash-primary" data-act="close">Close</button>';
+    }
+    if (!closed && delivery) {
+      primary +=
+        '<button type="button" class="btn-dash btn-dash-secondary" data-act="scan-delivery">Driver scan required</button>';
     }
     var loyverseBtn =
       o.loyverse_receipt_mode && o.loyverse_receipt_mode !== 'off' && !o.loyverse_receipt_number
@@ -1022,8 +1078,8 @@
       var res = await window.OrderClient.listClient({ status: filter, location: location });
       if (seq !== refreshSeq) return;
       if (silent && ticketBusy) return;
-      var orders = res && res.orders ? res.orders : [];
-      var fingerprint = ordersFingerprint(orders, filter, location);
+      var orders = filterOrdersForLane(res && res.orders ? res.orders : [], selectedOrdersLane());
+      var fingerprint = ordersFingerprint(orders, filter + '|' + selectedOrdersLane(), location);
       if (silent && fingerprint === lastFingerprint) return;
       lastOrdersCache = orders;
       renderOrders(orders, { animateAll: !silent && !opts.preserve });
@@ -1116,7 +1172,7 @@
       setNotifyPanelOpen(id, !notifyOpenByOrderId[id]);
       return;
     }
-    var needsConfirm = act === 'charge' || act === 'cancel';
+    var needsConfirm = act === 'charge' || act === 'cancel' || act === 'close';
     if (needsConfirm && !ticketActionConfirm(card, act)) return;
     btn.disabled = true;
     if (needsConfirm) {
@@ -1126,6 +1182,12 @@
     try {
       if (act === 'ready') await window.OrderClient.ready(id);
       if (act === 'charge') await window.OrderClient.charge(id);
+      if (act === 'close') await window.OrderClient.close(id, 'closed by staff');
+      if (act === 'scan-delivery') {
+        alert('This delivery closes when the driver scans the receipt QR.');
+        btn.disabled = false;
+        return;
+      }
       if (act === 'reprint') await window.OrderClient.reprint(id);
       if (act === 'loyverse-resend') {
         var order = findCachedOrder(id);
@@ -1208,7 +1270,9 @@
     var location = $('dashboardOrdersLocation');
     if (location) location.addEventListener('change', refresh);
     fillLocationFilter();
-    if (requestedOrderId()) selectOrdersStatus('all');
+    if (requestedOrderId()) selectOrdersLane('all');
+    else if (requestedOrdersLane()) selectOrdersLane(requestedOrdersLane());
+    paintDeliveryPanel();
     await refresh();
     startPolling();
     document.addEventListener('visibilitychange', function () {

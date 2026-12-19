@@ -383,6 +383,12 @@
     charge: function (id) {
       return request('POST', '/orders/' + encodeURIComponent(id) + '/charge', {});
     },
+    close: function (id, reason) {
+      return request('POST', '/orders/' + encodeURIComponent(id) + '/close', { reason: reason || '' });
+    },
+    pickup: function (code) {
+      return request('POST', '/orders/pickup', { code: code || '' });
+    },
     cancel: function (id, reason) {
       return request('POST', '/orders/' + encodeURIComponent(id) + '/cancel', { reason: reason || '' });
     },

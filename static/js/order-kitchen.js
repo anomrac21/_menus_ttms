@@ -124,7 +124,9 @@
   }
 
   function selectedLocation() {
-    return ($('dashboardKitchenLocation') && $('dashboardKitchenLocation').value) || '';
+    return ($('dashboardKitchenLocation') && $('dashboardKitchenLocation').value) ||
+      ($('dashboardOrdersLocation') && $('dashboardOrdersLocation').value) ||
+      '';
   }
 
   function fillLocationFilter() {
@@ -833,13 +835,22 @@
     return { kind: 'pending', label: 'Queued' };
   }
 
+  function pickupUrl(order, code) {
+    var host = String((order && order.client_domain) || window.location.hostname || '').trim();
+    if (!host || !code) return code || '';
+    return 'https://' + host.replace(/^https?:\/\//, '') + '/pickup/?code=' + encodeURIComponent(code);
+  }
+
   async function pickupCode(order) {
+    var saved = String((order && order.handoff_code) || '').trim().toUpperCase();
+    if (saved) return saved;
     if (String(order.fulfillment || '').toLowerCase() !== 'delivery') return '';
     var id = String(order.delivery_order_id || '').trim();
     if (!id || !window.DeliveryClient || typeof window.DeliveryClient.getClientPickupQR !== 'function') return '';
     try {
       var res = await window.DeliveryClient.getClientPickupQR(id);
-      return String((res && (res.code || res.token)) || '').trim().toUpperCase();
+      var code = String((res && (res.code || res.token)) || '').trim().toUpperCase();
+      return code;
     } catch (_) {
       return '';
     }
@@ -863,14 +874,18 @@
     }).join('');
     var qr = '';
     if (pickup && window.TTMSCode && typeof window.TTMSCode.draw === 'function') {
-      var img = window.TTMSCode.draw(pickup);
+      var img = window.TTMSCode.draw(pickupUrl(order, pickup));
       if (img) {
         qr =
           '<div class="qr"><img src="' +
           img +
           '" alt="Pickup code"><div class="code">' +
           escapeHtml(pickup) +
-          '</div><div class="hint">Driver scans this to pick up</div></div>';
+          '</div><div class="hint">' +
+          (String(order.fulfillment || '').toLowerCase() === 'delivery'
+            ? 'Driver or customer scans this to pick up'
+            : 'Scan this when the order is collected') +
+          '</div></div>';
       }
     }
     return (
@@ -961,9 +976,14 @@
     xml += eposLine('--------------------------------');
     xml += eposLine(moneyLabel(order), { align: 'right', em: true });
     if (pickup) {
-      xml += '<symbol type="qrcode_model_2" level="level_m" width="4">' + xmlEscape(pickup) + '</symbol>';
+      xml += '<symbol type="qrcode_model_2" level="level_m" width="4">' + xmlEscape(pickupUrl(order, pickup)) + '</symbol>';
       xml += eposLine(pickup, { align: 'center', em: true });
-      xml += eposLine('Driver scans this to pick up', { align: 'center' });
+      xml += eposLine(
+        String(order.fulfillment || '').toLowerCase() === 'delivery'
+          ? 'Driver or customer scans this to pick up'
+          : 'Scan this when the order is collected',
+        { align: 'center' }
+      );
     }
     xml += '<feed line="3"/>';
     xml += '<cut type="feed"/>';

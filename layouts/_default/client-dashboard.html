@@ -102,11 +102,11 @@
                   </span>
                   <span class="dashboard-card-count is-loading" id="dashboardOrdersLinkInboxCount" aria-label="Open tickets" aria-busy="true"></span>
                 </a>
-                <a href="/dashboard/kitchen/" class="dashboard-auth-card-link">
+                <a href="/dashboard/orders/?tab=kitchen" class="dashboard-auth-card-link">
                   <i class="fa fa-print dashboard-auth-card-link-icon" aria-hidden="true"></i>
                   <span class="dashboard-auth-card-link-text">
                     <span class="dashboard-auth-card-link-title">Kitchen station</span>
-                    <span class="dashboard-auth-card-link-desc">Print tickets and mark them ready</span>
+                    <span class="dashboard-auth-card-link-desc">Print tickets from the orders inbox</span>
                   </span>
                   <span class="dashboard-card-count is-loading" id="dashboardOrdersLinkKitchenCount" aria-label="Kitchen tickets" aria-busy="true"></span>
                 </a>
@@ -131,10 +131,10 @@
               {{- end }}
               <div class="dashboard-card-actions">
                 {{- if $deliveryOn }}
-                <a href="/delivery-orders/" class="btn-dash btn-dash-primary"><i class="fa fa-truck" aria-hidden="true"></i> Open inbox</a>
+                <a href="/dashboard/orders/?tab=delivery" class="btn-dash btn-dash-primary"><i class="fa fa-truck" aria-hidden="true"></i> Open inbox</a>
                 {{- else }}
                 <a href="https://ttmenus.com/account/?client_id={{ $hubClientId | urlquery }}" class="btn-dash btn-dash-secondary" target="_blank" rel="noopener"><i class="fa fa-arrow-up" aria-hidden="true"></i> Upgrade on Account</a>
-                <a href="/delivery-orders/" class="btn-dash btn-dash-secondary"><i class="fa fa-truck" aria-hidden="true"></i> Open inbox</a>
+                <a href="/dashboard/orders/?tab=delivery" class="btn-dash btn-dash-secondary"><i class="fa fa-truck" aria-hidden="true"></i> Open inbox</a>
                 {{- end }}
               </div>
             </div>
