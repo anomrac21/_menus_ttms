@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<html lang="{{ site.Language.Lang }}">
+<html lang="{{ site.Language.Lang }}" class="ttms-login-pending">
 <head>
+  <script>document.documentElement.classList.add('ttms-login-pending');</script>
   {{ partial "head.html" . }}
   {{ partial "dashboard/theme-boot.html" . }}
   <link rel="stylesheet" href="{{ partial "head/asset-url.html" "/css/auth.css" }}">
@@ -118,8 +119,10 @@
   <script>
     (function() {
       async function runLoginPage() {
+        try {
         if (!window.AuthClient) {
           console.error('AuthClient is not loaded. Check that auth is enabled and js/auth-client.js is available.');
+          document.documentElement.classList.remove('ttms-login-pending');
           return;
         }
         if (typeof AuthClient.whenReady === 'function') {
@@ -148,10 +151,14 @@
           window.location.href = url;
         }
 
+        if (typeof AuthClient.ensureAccessToken === 'function') {
+          await AuthClient.ensureAccessToken();
+        }
         if (AuthClient.isAuthenticated()) {
           redirectAfterSuccessfulLogin();
           return;
         }
+        document.documentElement.classList.remove('ttms-login-pending');
 
         var oauthMsg = AuthClient.parseOAuthRedirectMessage && AuthClient.parseOAuthRedirectMessage();
         if (oauthMsg) {
@@ -401,6 +408,10 @@
           window.location.href = `https://cms.ttmenus.com/login-redirect?client_id=${encodeURIComponent(clientId)}&token=${encodeURIComponent(token)}`;
         }
       }
+        } catch (loginPageError) {
+          console.error('Login page session check failed:', loginPageError);
+          document.documentElement.classList.remove('ttms-login-pending');
+        }
       }
 
       function loadScript(src, onload) {
@@ -417,7 +428,7 @@
           return;
         }
         var base = new URL('/js/', window.location.origin).href;
-        loadScript(base + 'auth-client.js?v=login-lockout', function() {
+        loadScript(base + 'auth-client.js?v=login-session', function() {
           loadScript(base + 'auth-google-oauth.js?v=google-signup-fix', runLoginPage);
         });
       }

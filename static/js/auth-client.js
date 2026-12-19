@@ -504,6 +504,12 @@ const AuthClient = {
     }
 
     if (wasAuth || this.isAuthenticated()) {
+      const refreshed = await this.refreshToken();
+      if (refreshed.success) {
+        await this._resolveSessionFromServer();
+        this._notifyAuthReady();
+        return;
+      }
       this.clearAuth();
       if (window.AuthMiddleware && typeof AuthMiddleware.applyMenuAuthState === 'function') {
         AuthMiddleware.applyMenuAuthState();

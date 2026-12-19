@@ -2776,11 +2776,11 @@ async function ttmsSubmitOrderTicket() {
 	if (!window.OrderClient || !window.OrderClient.enabled()) {
 		return { skipped: true, reason: 'order_service_off' };
 	}
-	if (!window.OrderClient.isSignedIn()) {
+	if (!(await window.OrderClient.ensureSignedIn())) {
 		if (orderCheckoutChannel === 'whatsapp') {
 			return { skipped: true, reason: 'guest_whatsapp' };
 		}
-		window.OrderClient.requireSignIn();
+		await window.OrderClient.requireSignIn();
 		return { skipped: true, reason: 'auth' };
 	}
 	var loc = window.OrderClient && typeof window.OrderClient.resolveLocation === 'function'
@@ -2848,10 +2848,10 @@ async function placeOrderClickAsync(){
 	var needsAccount = orderCheckoutChannel !== 'whatsapp'
 		&& window.OrderClient
 		&& window.OrderClient.enabled()
-		&& !window.OrderClient.isSignedIn();
+		&& !(await window.OrderClient.ensureSignedIn());
 	if (needsAccount) {
 		ttmsCloseReservedWhatsAppTab();
-		window.OrderClient.requireSignIn();
+		await window.OrderClient.requireSignIn();
 		return;
 	}
 	const unavailable = await checkCartForUnavailableItems();
@@ -2986,7 +2986,8 @@ function ttmsPlacePaidOrderWhenReady() {
 		var cartReady = Array.isArray(order) && order.length > 0;
 		var payReady = window.PaymentIntegration && typeof window.PaymentIntegration.ensurePaidBeforeOrder === 'function';
 		var orderReady = window.OrderClient && typeof window.OrderClient.create === 'function';
-		if ((cartReady && payReady && orderReady) || tries > 40) {
+		var authReady = !window.AuthClient || !!window.AuthClient._readyPromise;
+		if ((cartReady && payReady && orderReady && authReady) || tries > 40) {
 			if (!cartReady) {
 				var emptyMsg = 'Payment approved, but the order was not sent to the kitchen. Do not pay again. Contact the restaurant and give them the payment reference.';
 				if (window.PaymentIntegration && typeof window.PaymentIntegration.showPaidOrderNotice === 'function') {
@@ -2995,7 +2996,14 @@ function ttmsPlacePaidOrderWhenReady() {
 				alert(emptyMsg);
 				return;
 			}
-			if (typeof confirmWhatsAppOrder === 'function') confirmWhatsAppOrder();
+			var placePaid = function () {
+				if (typeof confirmWhatsAppOrder === 'function') confirmWhatsAppOrder();
+			};
+			if (window.OrderClient && typeof window.OrderClient.ensureSignedIn === 'function') {
+				window.OrderClient.ensureSignedIn().then(placePaid);
+				return;
+			}
+			placePaid();
 			return;
 		}
 		setTimeout(wait, 150);
@@ -3103,10 +3111,10 @@ async function confirmSendOrder(){
 	var needsAccount = !openWhatsApp
 		&& window.OrderClient
 		&& window.OrderClient.enabled()
-		&& !window.OrderClient.isSignedIn();
+		&& !(await window.OrderClient.ensureSignedIn());
 	if (needsAccount) {
 		ttmsCloseReservedWhatsAppTab();
-		window.OrderClient.requireSignIn();
+		await window.OrderClient.requireSignIn();
 		return;
 	}
 	ttmsSetConfirmOrderBusy(true);

@@ -12,10 +12,10 @@ document.addEventListener('DOMContentLoaded', async function () {
     status.textContent = 'This pickup link is missing a code.';
     return;
   }
-  if (window.AuthClient && typeof AuthClient.whenReady === 'function') {
-    await AuthClient.whenReady();
-  }
-  if (!window.OrderClient || !window.OrderClient.isSignedIn()) {
+  var signedIn = window.OrderClient && typeof window.OrderClient.ensureSignedIn === 'function'
+    ? await window.OrderClient.ensureSignedIn()
+    : false;
+  if (!signedIn) {
     try {
       sessionStorage.setItem('ttmenus_redirect_after_login', window.location.pathname + window.location.search);
     } catch (_) {}

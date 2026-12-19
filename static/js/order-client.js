@@ -326,7 +326,23 @@
       return cfg().enabled !== false && !!apiBase();
     },
     isSignedIn: function () {
-      return !!getToken();
+      if (getToken()) return true;
+      try {
+        return !!(global.AuthClient && typeof global.AuthClient.isAuthenticated === 'function' && global.AuthClient.isAuthenticated());
+      } catch (_) {
+        return false;
+      }
+    },
+    ensureSignedIn: async function () {
+      try {
+        if (global.AuthClient && typeof global.AuthClient.whenReady === 'function') {
+          await global.AuthClient.whenReady();
+        }
+        if (global.AuthClient && typeof global.AuthClient.ensureAccessToken === 'function') {
+          await global.AuthClient.ensureAccessToken();
+        }
+      } catch (_) {}
+      return this.isSignedIn() && !!getToken();
     },
     parseCart: function (order) {
       return parseCartInput(order);
@@ -413,8 +429,8 @@
         message: payload.message || '',
       });
     },
-    requireSignIn: function () {
-      if (this.isSignedIn()) return true;
+    requireSignIn: async function () {
+      if (await this.ensureSignedIn()) return true;
       try {
         sessionStorage.setItem('ttmenus_redirect_after_login', window.location.pathname + window.location.search);
       } catch (_) {}

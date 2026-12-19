@@ -746,7 +746,7 @@
     list.innerHTML = html;
   }
 
-  function showCartOrders() {
+  async function showCartOrders() {
     var cart = $('cart');
     var pane = $('cartOrdersPane');
     if (!cart || !pane) return;
@@ -757,13 +757,16 @@
     cart.classList.add('cart--orders');
     pane.hidden = false;
     setCartOrdersHeader(true);
-    if (
-      !global.OrderClient ||
-      typeof global.OrderClient.mine !== 'function' ||
-      !global.OrderClient.isSignedIn()
-    ) {
+    if (!global.OrderClient || typeof global.OrderClient.mine !== 'function') {
       renderCartOrders([], { needSignIn: true });
-      if (global.OrderClient && typeof global.OrderClient.requireSignIn === 'function') {
+      return;
+    }
+    var signedIn = typeof global.OrderClient.ensureSignedIn === 'function'
+      ? await global.OrderClient.ensureSignedIn()
+      : global.OrderClient.isSignedIn();
+    if (!signedIn) {
+      renderCartOrders([], { needSignIn: true });
+      if (typeof global.OrderClient.requireSignIn === 'function') {
         global.OrderClient.requireSignIn();
       }
       return;
@@ -834,12 +837,15 @@
   var activeOrdersTimer = null;
   var activeOrdersReq = 0;
 
-  function refreshActiveOrders() {
-    if (
-      !global.OrderClient ||
-      typeof global.OrderClient.mine !== 'function' ||
-      !global.OrderClient.isSignedIn()
-    ) {
+  async function refreshActiveOrders() {
+    if (!global.OrderClient || typeof global.OrderClient.mine !== 'function') {
+      paintActiveOrderCount(0);
+      return;
+    }
+    var signedIn = typeof global.OrderClient.ensureSignedIn === 'function'
+      ? await global.OrderClient.ensureSignedIn()
+      : global.OrderClient.isSignedIn();
+    if (!signedIn) {
       paintActiveOrderCount(0);
       return;
     }

@@ -1,5 +1,9 @@
 /* TTMenus Authentication Pages Styling */
 
+html.ttms-login-pending .auth-container {
+  visibility: hidden;
+}
+
 .auth-container {
   min-height: 100vh;
   display: flex;
