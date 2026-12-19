@@ -2350,7 +2350,8 @@ html:has(.dashboard-control-room)::after {
   overflow-wrap: anywhere;
 }
 
-.dashboard-order-chip--takeaway {
+.dashboard-order-chip--takeaway,
+.dashboard-order-chip--pickup {
   border-color: color-mix(in srgb, var(--dash-warning) 32%, transparent);
   background: color-mix(in srgb, var(--dash-warning) 12%, transparent);
   color: var(--dash-accent);
@@ -3006,6 +3007,11 @@ html.ttms-ios .dashboard-orders-page.is-orders-loading .dashboard-orders-inbox-i
 .dashboard-kitchen-list {
   display: grid;
   gap: 1.15rem;
+}
+
+.dashboard-kitchen-list[hidden],
+.dashboard-settings-panel[hidden] {
+  display: none !important;
 }
 
 .dashboard-kitchen-location-tools {

@@ -78,7 +78,20 @@
 
   function isBlankSize(size) {
     var s = String(size || '').trim();
-    return !s || s === '–';
+    return !s || s === '–' || s === '-';
+  }
+
+  function sizeOptionPairs(size) {
+    var parts = String(size || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .split(' ')
+      .filter(Boolean);
+    var pairs = [];
+    for (var i = 1; i < parts.length; i++) {
+      pairs.push([parts.slice(0, i).join(' '), parts.slice(i).join(' ')]);
+    }
+    return pairs;
   }
 
   function lookupMapValue(keyed) {
@@ -107,6 +120,10 @@
     var candidates = [];
     if (!isBlankSize(size)) {
       candidates.push(item + '|' + size);
+      sizeOptionPairs(size).forEach(function (pair) {
+        candidates.push(item + '|' + pair[0] + '|' + pair[1]);
+        candidates.push(item + '|' + pair[0] + ' ' + pair[1]);
+      });
     }
     candidates.push(item);
     candidates.push(item + '|-');
@@ -133,7 +150,11 @@
       var pm = metas[i];
       if (!pm || !pm.loyverse_variant_id) continue;
       var v1 = String(pm.variable1 ).trim();
-      if (sz === v1 || (isBlankSize(sz) && isBlankSize(v1))) return String(pm.loyverse_variant_id).trim();
+      var v2 = String(pm.variable2 || '').trim();
+      var combo = [v1, v2].filter(function (part) { return part && part !== '-'; }).join(' ');
+      if (sz === v1 || (combo && sz === combo) || (isBlankSize(sz) && isBlankSize(v1))) {
+        return String(pm.loyverse_variant_id).trim();
+      }
     }
     if (metas.length === 1 && metas[0].loyverse_variant_id) {
       return String(metas[0].loyverse_variant_id).trim();

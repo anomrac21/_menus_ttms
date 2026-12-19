@@ -481,7 +481,9 @@ function ttmsVariantFromPriceMeta(metas, size) {
 		var pm = metas[i];
 		if (!pm || !pm.loyverse_variant_id) continue;
 		var v1 = String(pm.variable1 ).trim();
-		if (sz === v1 || ((sz === '-' || !sz) && (v1 === '-' || !v1))) return String(pm.loyverse_variant_id).trim();
+		var v2 = String(pm.variable2 || '').trim();
+		var combo = [v1, v2].filter(function (part) { return part && part !== '-'; }).join(' ');
+		if (sz === v1 || (combo && sz === combo) || ((sz === '-' || !sz) && (v1 === '-' || !v1))) return String(pm.loyverse_variant_id).trim();
 	}
 	if (metas.length === 1 && metas[0].loyverse_variant_id) return String(metas[0].loyverse_variant_id).trim();
 	return '';
@@ -2007,7 +2009,9 @@ function toggleCart(){
           var pm = currentoptions.price_meta[pi];
           if (!pm) continue;
           var v1 = String(pm.variable1 );
-          if (String(size ) === v1 || String(size) === String(pm.variable1)) {
+          var v2 = String(pm.variable2 || '').trim();
+          var combo = [String(v1).trim(), v2].filter(function (part) { return part && part !== '-'; }).join(' ');
+          if (String(size ) === v1 || String(size) === String(pm.variable1) || (combo && String(size).trim() === combo)) {
             if (pm.loyverse_variant_id) { lv = pm.loyverse_variant_id; break; }
           }
         }
@@ -2810,9 +2814,11 @@ async function ttmsSubmitOrderTicket() {
 		order_ref: 'TTM-' + Date.now(),
 		loyverse_receipt_mode: ttmsReceiptMode(),
 		kitchen_print: oc.kitchenPrint !== false,
-		payment_id: window.PaymentIntegration && typeof window.PaymentIntegration.currentPaymentId === 'function'
-			? window.PaymentIntegration.currentPaymentId()
-			: '',
+		payment_id: dineInPayingCash()
+			? ''
+			: (window.PaymentIntegration && typeof window.PaymentIntegration.currentPaymentId === 'function'
+				? window.PaymentIntegration.currentPaymentId()
+				: ''),
 	};
 	return window.OrderClient.create(payload).then(function (data) {
 		return { ok: true, data: data };
@@ -2863,6 +2869,52 @@ async function placeOrderClickAsync(){
 	advanceOrder();
 }
 
+function dineInNeedsLocation() {
+	return currentOrderType === 'table' || (typeof currentMode === 'string' && currentMode === 'dinein');
+}
+
+function currentMenuLocationSlug() {
+	var slugs = (window.MENU_CONFIG && window.MENU_CONFIG.locationSlugs) || [];
+	var parts = String(window.location.pathname || '')
+		.replace(/^\/+|\/+$/g, '')
+		.split('/')
+		.filter(Boolean);
+	if (parts.length && slugs.indexOf(parts[0]) >= 0) return parts[0];
+	return '';
+}
+
+function dineInLocationChosen() {
+	var locationSelect = document.getElementById('locationSelect');
+	if (!locationSelect || locationSelect.options.length <= 2) return true;
+	var slug = currentMenuLocationSlug();
+	if (slug) {
+		for (var i = 0; i < locationSelect.options.length; i++) {
+			if (locationSelect.options[i].getAttribute('data-slug') === slug) {
+				locationSelect.selectedIndex = i;
+				return true;
+			}
+		}
+	}
+	try {
+		var saved = localStorage.getItem(LOCATION_STORAGE_KEY) || '';
+		var savedAddress = localStorage.getItem(LOCATION_ADDRESS_STORAGE_KEY) || '';
+		if (saved || savedAddress) {
+			for (var j = 1; j < locationSelect.options.length; j++) {
+				var opt = locationSelect.options[j];
+				if ((saved && opt.value === saved) || (savedAddress && opt.getAttribute('data-address') === savedAddress)) {
+					locationSelect.selectedIndex = j;
+					return true;
+				}
+			}
+		}
+	} catch (e) {}
+	return false;
+}
+
+function dineInPayingCash() {
+	return currentOrderType === 'table' && window.ttmsDineInPayment === 'cash';
+}
+
 function shouldPromptForTableSelection(locationData) {
 	if (locationData && Array.isArray(locationData.orderingtables) && locationData.orderingtables.length > 0) {
 		return true;
@@ -2876,6 +2928,19 @@ function advanceOrder(){
 		return;
 	}
 	if (!Array.isArray(order) || order.length === 0) {
+		return;
+	}
+
+	if (dineInNeedsLocation() && !dineInLocationChosen()) {
+		alert('Please select a location first before placing your dine-in order.');
+		if (typeof window.openLocationPickerFromCart === 'function') {
+			window.openLocationPickerFromCart();
+		} else {
+			var locationPrompt = document.getElementById('cartLocationChangeBtn') || document.getElementById('locationSelect');
+			if (locationPrompt) {
+				try { locationPrompt.focus(); } catch (e) {}
+			}
+		}
 		return;
 	}
 
@@ -2896,7 +2961,8 @@ function advanceOrder(){
 
 	if (!currentLocationData) {
 		const locationSelect = document.getElementById('locationSelect');
-		if (locationSelect && locationSelect.options.length > 1) {
+		var dineInMulti = dineInNeedsLocation() && locationSelect && locationSelect.options.length > 2;
+		if (!dineInMulti && locationSelect && locationSelect.options.length > 1) {
 			const firstOption = locationSelect.options[1];
 			if (firstOption && firstOption.getAttribute('data-address')) {
 				locationSelect.selectedIndex = 1;
@@ -3017,7 +3083,7 @@ async function confirmWhatsAppOrder(){
 		alert('The following items are not currently available and cannot be ordered:\n\n' + list + '\n\nLunch items are available Monday–Friday, 11AM–2PM. Please remove them from your cart to proceed.');
 		return;
 	}
-	if (paymentsEnabled) {
+	if (paymentsEnabled && !dineInPayingCash()) {
 		if (!window.PaymentIntegration || typeof window.PaymentIntegration.ensurePaidBeforeOrder !== 'function') {
 			alert('Payment checkout is still loading. Please wait a moment and try Order again.');
 			return;
@@ -3041,11 +3107,11 @@ function constructWAMessage(){
 	
 	// Determine the correct label based on global order type variables
 	if (currentOrderType === 'takeaway') {
-		label = 'Takeaway';
+		label = 'Pickup';
 	} else if (currentOrderType === 'table' && currentTableNumber && currentTableNumber.trim() !== '') {
 		label = `Table #${currentTableNumber}`;
 	} else {
-		label = 'Takeaway'; // Default fallback
+		label = 'Pickup';
 	}
 	
 	// Add date, time, and location
@@ -3363,12 +3429,13 @@ function selectTable(buttonElement) {
     currentOrderType = isTakeaway ? 'takeaway' : 'table';
     currentTableNumber = tableNumber;
     myTable = tableNumber; // Set for backward compatibility
+    window.ttmsDineInPayment = '';
     
     // Update the modal to show confirmation
     const tableNumElement = document.getElementById('myTableNum');
     if (tableNumElement) {
         if (isTakeaway) {
-            tableNumElement.textContent = 'Ready to place your takeaway order?';
+            tableNumElement.textContent = 'Ready to place your pickup order?';
         } else {
             tableNumElement.textContent = `Table ${tableNumber}`;
         }
@@ -3388,6 +3455,7 @@ function selectTable(buttonElement) {
         if (orderSummaryDisplay) orderSummaryDisplay.classList.add('hide');
     }
 
+    paintDineInPayChoices(paymentsEnabled && !isTakeaway);
     revealConfirmFooter();
 }
 
@@ -3417,8 +3485,25 @@ function confirmTable(state){
 		askforserver();
 		return;
 	}
+	if (state === 'cash') window.ttmsDineInPayment = 'cash';
+	else if (state === 'card') window.ttmsDineInPayment = 'card';
+	if (paymentsEnabled && currentOrderType === 'table' && window.ttmsDineInPayment !== 'cash' && window.ttmsDineInPayment !== 'card') {
+		paintDineInPayChoices(true);
+		alert('Choose cash or card for this dine-in order.');
+		return;
+	}
 	if (orderCheckoutChannel === 'whatsapp') ttmsReserveWhatsAppTab();
 	confirmWhatsAppOrder();
+}
+
+function paintDineInPayChoices(show) {
+	var box = document.getElementById('ttmsDineInPayChoices');
+	var confirmBtn = document.querySelector('#confirmmodal .table-modal-actions > .btn-confirm-table');
+	if (box) {
+		box.hidden = !show;
+		box.classList.toggle('hide', !show);
+	}
+	if (confirmBtn) confirmBtn.hidden = !!show;
 }
 
 function askforserver(){
@@ -4019,7 +4104,7 @@ function populateTableNumbers(locationData) {
         if (tableOption === "Takeway Only" || tableOption === "Takeaway Only" || tableOption.toLowerCase().includes('takeaway')) {
             // Add takeaway option
             tableBtn.className = 'tableBtn takeaway-btn';
-            tableBtn.textContent = 'Takeaway';
+            tableBtn.textContent = 'Pickup';
         } else if (tableOption.startsWith('Tables')) {
             // Extract table numbers from "Tables1", "Tables2", etc.
             const tableNumber = tableOption.replace('Tables', '');
@@ -4105,6 +4190,7 @@ function chooseTakeawayPickup() {
     if (orderSummaryDisplay) orderSummaryDisplay.classList.remove('hide');
     var tableNumElement = document.getElementById('myTableNum');
     if (tableNumElement) tableNumElement.textContent = 'Ready to pick up your order?';
+    paintDineInPayChoices(false);
     revealConfirmFooter();
 }
 

@@ -75,8 +75,11 @@
     var table = String(order.table_number || '').trim();
     var fulfill = String(order.fulfillment || '').toLowerCase();
     var tableIsTakeaway = /^takeaway$/i.test(table);
-    if (fulfill === 'takeaway' || tableIsTakeaway) {
-      return { kind: 'takeaway', label: 'Takeaway' };
+    if (fulfill === 'takeaway' || fulfill === 'pickup' || tableIsTakeaway) {
+      return { kind: 'pickup', label: 'Pickup' };
+    }
+    if (fulfill === 'delivery') {
+      return { kind: 'delivery', label: 'Delivery' };
     }
     if (fulfill === 'dine_in' || fulfill === 'dine-in') {
       return { kind: 'dine_in', label: table ? 'Table ' + table : 'Dine in' };

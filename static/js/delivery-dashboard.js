@@ -77,9 +77,13 @@
     if (!hasCards) listEl.innerHTML = '<p class="dashboard-delivery-empty">Loading orders…</p>';
     try {
       var res = await DeliveryClient.listClientOrders();
-      var orders = res.orders || [];
+      var allOrders = res.orders || [];
+      if (!synced) settlePayments(listEl, allOrders);
+      var orders = allOrders.filter(function (o) {
+        var status = String((o && o.status) || '').toLowerCase();
+        return ['awaiting_client', 'preparing', 'ready', 'delivering', 'picked_up', 'payment_pending', 'paid', 'assigned', 'accepted'].indexOf(status) >= 0;
+      });
       var sig = ordersSig(orders);
-      if (!synced) settlePayments(listEl, orders);
       if (sig === listSig && listEl.querySelector('.ttms-delivery-order-card, .dashboard-delivery-empty')) return;
       listSig = sig;
       if (window.TTMSDeliveryMap && typeof TTMSDeliveryMap.destroy === 'function') {
@@ -88,7 +92,7 @@
         });
       }
       if (!orders.length) {
-        listEl.innerHTML = '<p class="dashboard-delivery-empty">No delivery orders yet.</p>';
+        listEl.innerHTML = '<p class="dashboard-delivery-empty">No active delivery jobs.</p>';
         return;
       }
       listEl.innerHTML = '';

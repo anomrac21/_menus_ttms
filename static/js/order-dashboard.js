@@ -66,8 +66,11 @@
     var table = String(order.table_number || '').trim();
     var fulfill = String(order.fulfillment || '').toLowerCase();
     var tableIsTakeaway = /^takeaway$/i.test(table);
-    if (fulfill === 'takeaway' || tableIsTakeaway) {
-      return { kind: 'takeaway', label: 'Takeaway' };
+    if (fulfill === 'takeaway' || fulfill === 'pickup' || tableIsTakeaway) {
+      return { kind: 'pickup', label: 'Pickup' };
+    }
+    if (fulfill === 'delivery') {
+      return { kind: 'delivery', label: 'Delivery' };
     }
     if (fulfill === 'dine_in' || fulfill === 'dine-in') {
       return { kind: 'dine_in', label: table ? 'Table ' + table : 'Dine in' };
@@ -241,7 +244,7 @@
     var panel = $('ttms-delivery-orders-panel');
     if (!panel) return;
     var lane = selectedOrdersLane();
-    panel.hidden = lane !== 'delivery' && lane !== 'all';
+    panel.hidden = lane !== 'delivery';
   }
 
   function focusRequestedTicket() {
@@ -276,7 +279,12 @@
 
   function orderLane(order) {
     var fulfill = String((order && order.fulfillment) || '').toLowerCase();
+    var table = String((order && order.table_number) || '').trim();
     if (fulfill === 'delivery') return 'delivery';
+    if (fulfill === 'dine_in' || fulfill === 'dine-in') return 'dinein';
+    if (table && !/^takeaway$/i.test(table) && !/^pickup$/i.test(table) && fulfill !== 'takeaway' && fulfill !== 'pickup') {
+      return 'dinein';
+    }
     return 'pickup';
   }
 

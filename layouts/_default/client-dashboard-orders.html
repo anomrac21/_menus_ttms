@@ -50,7 +50,7 @@
         </div>
         <p class="dashboard-kitchen-error" id="dashboardKitchenError" hidden></p>
       </div>
-      <div id="ttms-kitchen-list" class="dashboard-kitchen-list" hidden></div>
+      <div id="ttms-kitchen-list" class="dashboard-kitchen-list" hidden aria-hidden="true"></div>
     </section>
 
     <section class="dashboard-orders-inbox" aria-labelledby="orders-inbox-heading">
@@ -72,6 +72,7 @@
         <div class="dashboard-orders-filter dashboard-orders-status-filters" id="dashboardOrdersFilter" role="tablist" aria-label="Order inbox">
           <button type="button" class="dashboard-orders-status-filter is-active" role="tab" aria-selected="true" data-orders-lane="all" id="dashboardOrdersFilter-all">All</button>
           <button type="button" class="dashboard-orders-status-filter" role="tab" aria-selected="false" data-orders-lane="kitchen" id="dashboardOrdersFilter-kitchen">Kitchen</button>
+          <button type="button" class="dashboard-orders-status-filter" role="tab" aria-selected="false" data-orders-lane="dinein" id="dashboardOrdersFilter-dinein">Dine-in</button>
           <button type="button" class="dashboard-orders-status-filter" role="tab" aria-selected="false" data-orders-lane="pickup" id="dashboardOrdersFilter-pickup">Pickup</button>
           <button type="button" class="dashboard-orders-status-filter" role="tab" aria-selected="false" data-orders-lane="delivery" id="dashboardOrdersFilter-delivery">Delivery</button>
           <button type="button" class="dashboard-orders-status-filter" role="tab" aria-selected="false" data-orders-lane="closed" id="dashboardOrdersFilter-closed">Closed</button>
