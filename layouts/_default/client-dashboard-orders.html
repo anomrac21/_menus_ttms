@@ -13,46 +13,6 @@
   ) }}
 
   <main class="dashboard-orders-main" id="main">
-    <section class="dashboard-kitchen-station" id="dashboardKitchenPage" aria-labelledby="kitchen-station-heading">
-      <div class="dashboard-kitchen-station-head">
-        <div class="dashboard-kitchen-station-title">
-          <h2 id="kitchen-station-heading" class="dashboard-card-title dashboard-kitchen-heading">
-            <i class="fa fa-print dashboard-kitchen-station-icon" aria-hidden="true"></i>
-            Kitchen printer
-          </h2>
-          <label class="dashboard-kitchen-filter">
-            <span class="visually-hidden">Print location</span>
-            <select id="dashboardKitchenLocation">
-              <option value="">All locations</option>
-            </select>
-          </label>
-          <button type="button" class="btn-dash btn-dash-primary dashboard-kitchen-refresh" id="ttms-kitchen-refresh"><i class="fa fa-refresh" aria-hidden="true"></i> Refresh printer</button>
-          <button type="button" class="btn-dash btn-dash-secondary" id="ttms-kitchen-allow-printer" hidden>Allow printer</button>
-        </div>
-        <div class="dashboard-kitchen-badges" id="dashboardKitchenBadges" role="status" aria-live="polite">
-          <span class="dashboard-kitchen-badge" data-badge="qz" data-state="unused">
-            <span class="dashboard-kitchen-badge-dot" aria-hidden="true"></span>
-            <span class="dashboard-kitchen-badge-text">QZ not used</span>
-          </span>
-          <span class="dashboard-kitchen-badge" data-badge="queue" data-state="idle">
-            <span class="dashboard-kitchen-badge-text">Idle</span>
-          </span>
-          <span class="dashboard-kitchen-badge" data-badge="printed" data-state="printed" hidden>
-            <span class="dashboard-kitchen-badge-text">Printed</span>
-          </span>
-          <span class="dashboard-kitchen-badge" data-badge="location" data-state="all">
-            <span class="dashboard-kitchen-badge-text">All locations</span>
-          </span>
-          <span class="dashboard-kitchen-badge" data-badge="printer" data-state="unset">
-            <span class="dashboard-kitchen-badge-dot" aria-hidden="true"></span>
-            <span class="dashboard-kitchen-badge-text">No printer configured</span>
-          </span>
-        </div>
-        <p class="dashboard-kitchen-error" id="dashboardKitchenError" hidden></p>
-      </div>
-      <div id="ttms-kitchen-list" class="dashboard-kitchen-list" hidden aria-hidden="true"></div>
-    </section>
-
     <section class="dashboard-orders-inbox" aria-labelledby="orders-inbox-heading">
       <div class="dashboard-orders-inbox-head">
         <div class="dashboard-orders-inbox-copy">
@@ -77,30 +37,44 @@
           <button type="button" class="dashboard-orders-status-filter" role="tab" aria-selected="false" data-orders-lane="delivery" id="dashboardOrdersFilter-delivery">Delivery</button>
           <button type="button" class="dashboard-orders-status-filter" role="tab" aria-selected="false" data-orders-lane="closed" id="dashboardOrdersFilter-closed">Closed</button>
         </div>
-        <button type="button" class="btn-dash btn-dash-primary dashboard-orders-refresh" id="ttms-orders-refresh"><i class="fa fa-refresh" aria-hidden="true"></i> Refresh</button>
-      </div>
-      <div id="ttms-orders-list" class="dashboard-orders-list"></div>
-    </section>
-
-    {{- if $deliveryOn }}
-    <section class="dashboard-settings-panel dashboard-settings-panel--delivery" id="ttms-delivery-orders-panel" aria-labelledby="delivery-inbox-heading">
-      <div class="dashboard-settings-panel-head">
-        <span class="dashboard-settings-panel-icon" aria-hidden="true"><i class="fa fa-truck"></i></span>
-        <div class="dashboard-settings-panel-head-text">
-          <h2 id="delivery-inbox-heading" class="dashboard-analytics-heading">Delivery fleet</h2>
-          <p class="dashboard-settings-lead">Accept a driver, mark the job ready, and track pickup. The driver scans the receipt QR. The customer can scan that same QR to collect here.</p>
-        </div>
+        {{- if $deliveryOn }}
         <label class="ttms-delivery-auto-accept" for="ttms-delivery-auto-accept">
           <input type="checkbox" id="ttms-delivery-auto-accept">
           <span>Auto-accept drivers</span>
         </label>
-        <button type="button" class="btn-dash btn-dash-primary" id="ttms-delivery-refresh"><i class="fa fa-refresh" aria-hidden="true"></i> Refresh</button>
+        {{- end }}
+        <button type="button" class="btn-dash btn-dash-primary dashboard-orders-refresh" id="ttms-orders-refresh"><i class="fa fa-refresh" aria-hidden="true"></i> Refresh</button>
       </div>
-      <div id="ttms-delivery-orders" class="ttms-delivery-orders">
-        <div id="ttms-delivery-orders-list" class="ttms-delivery-orders-list"></div>
+      <div class="dashboard-orders-printer" id="dashboardKitchenPage">
+        <div class="dashboard-kitchen-badges" id="dashboardKitchenBadges" role="status" aria-live="polite">
+          <span class="dashboard-kitchen-badge" data-badge="qz" data-state="unused">
+            <span class="dashboard-kitchen-badge-dot" aria-hidden="true"></span>
+            <span class="dashboard-kitchen-badge-text">QZ not used</span>
+          </span>
+          <span class="dashboard-kitchen-badge" data-badge="queue" data-state="idle">
+            <span class="dashboard-kitchen-badge-text">Idle</span>
+          </span>
+          <span class="dashboard-kitchen-badge" data-badge="printed" data-state="printed" hidden>
+            <span class="dashboard-kitchen-badge-text">Printed</span>
+          </span>
+          <span class="dashboard-kitchen-badge" data-badge="location" data-state="all">
+            <span class="dashboard-kitchen-badge-text">All locations</span>
+          </span>
+          <span class="dashboard-kitchen-badge" data-badge="printer" data-state="unset">
+            <span class="dashboard-kitchen-badge-dot" aria-hidden="true"></span>
+            <span class="dashboard-kitchen-badge-text">No printer configured</span>
+          </span>
+        </div>
+        <button type="button" class="btn-dash btn-dash-secondary" id="ttms-kitchen-allow-printer" hidden>Allow printer</button>
+        <p class="dashboard-kitchen-error" id="dashboardKitchenError" hidden></p>
+        <select id="dashboardKitchenLocation" hidden aria-hidden="true">
+          <option value="">All locations</option>
+        </select>
+        <button type="button" id="ttms-kitchen-refresh" hidden>Refresh printer</button>
+        <div id="ttms-kitchen-list" class="dashboard-kitchen-list" hidden aria-hidden="true"></div>
       </div>
+      <div id="ttms-orders-list" class="dashboard-orders-list"></div>
     </section>
-    {{- end }}
   </main>
 </div>
 {{- if $deliveryOn }}

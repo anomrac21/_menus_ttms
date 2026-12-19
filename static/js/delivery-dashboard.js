@@ -372,8 +372,12 @@
   }
 
   function init() {
+    if (!window.DELIVERY_CONFIG || !window.DELIVERY_CONFIG.enabled) return;
+    bindAutoAccept();
+    var inbox = document.getElementById('ttms-orders-list');
+    if (inbox) return;
     var root = document.getElementById('ttms-delivery-orders');
-    if (!root || !window.DELIVERY_CONFIG || !window.DELIVERY_CONFIG.enabled) return;
+    if (!root) return;
     var list = document.getElementById('ttms-delivery-orders-list') ||
       el('div', { id: 'ttms-delivery-orders-list', class: 'ttms-delivery-orders-list' });
     if (!list.parentNode) root.appendChild(list);
@@ -382,7 +386,6 @@
       refreshBtn.setAttribute('data-bound', '1');
       refreshBtn.addEventListener('click', function () { refresh(list); });
     }
-    bindAutoAccept();
     refresh(list);
     if (!root.getAttribute('data-poll')) {
       root.setAttribute('data-poll', '1');

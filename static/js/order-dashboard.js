@@ -15,6 +15,18 @@
   var notifyOpenByOrderId = {};
   var notifyLoadSeq = 0;
   var lastOrdersCache = [];
+  var lastDeliveryJobs = [];
+  var ACTIVE_DELIVERY = {
+    awaiting_client: 1,
+    preparing: 1,
+    ready: 1,
+    delivering: 1,
+    picked_up: 1,
+    payment_pending: 1,
+    paid: 1,
+    assigned: 1,
+    accepted: 1,
+  };
 
   function $(id) {
     return document.getElementById(id);
@@ -99,12 +111,134 @@
   function deliveryStatusLabel(raw) {
     var key = String(raw || 'created').toLowerCase().replace(/[\s-]+/g, '_');
     if (key === 'created' || key === 'requested' || key === 'new') return 'Requested';
+    if (key === 'awaiting_client') return 'Waiting for you';
+    if (key === 'preparing' || key === 'paid') return 'Preparing';
+    if (key === 'ready') return 'Ready for pickup';
+    if (key === 'payment_pending') return 'Waiting for payment';
     if (key === 'assigned' || key === 'accepted') return 'Driver assigned';
     if (key === 'picked_up' || key === 'picked' || key === 'pickup') return 'Picked up';
-    if (key === 'en_route' || key === 'in_transit' || key === 'on_the_way') return 'On the way';
+    if (key === 'delivering' || key === 'en_route' || key === 'in_transit' || key === 'on_the_way') return 'On the way';
     if (key === 'delivered' || key === 'completed') return 'Delivered';
     if (key === 'cancelled' || key === 'canceled') return 'Cancelled';
     return titleCase(key);
+  }
+
+  function kitchenOn(order) {
+    var print = String((order && order.print_status) || '').toLowerCase();
+    return !!(order && order.kitchen_print !== false && print !== 'skipped');
+  }
+
+  function kitchenStatus(order) {
+    var print = String((order && order.print_status) || '').toLowerCase();
+    if (print === 'printed') return { text: 'Printed', kind: 'ok' };
+    if (print === 'failed') return { text: 'Print failed', kind: 'fail' };
+    return { text: 'Waiting to print', kind: 'wait' };
+  }
+
+  function isActiveDeliveryJob(job) {
+    return !!(job && job.id && ACTIVE_DELIVERY[String(job.status || '').toLowerCase()]);
+  }
+
+  function matchDeliveryJob(order, jobs) {
+    var deliveryId = String((order && order.delivery_order_id) || '').trim();
+    var orderId = String((order && order.id) || '').trim();
+    var list = jobs || lastDeliveryJobs;
+    for (var i = 0; i < list.length; i++) {
+      var job = list[i];
+      if (!job) continue;
+      if (deliveryId && String(job.id) === deliveryId) return job;
+      if (orderId && String(job.source_order_id || '') === orderId) return job;
+    }
+    return (order && order._deliveryJob) || null;
+  }
+
+  function inferLocationFromAddress(address) {
+    var text = String(address || '').toLowerCase();
+    if (!text) return '';
+    var locs = locationCatalog();
+    for (var i = 0; i < locs.length; i++) {
+      var loc = locs[i] || {};
+      var slug = String(loc.slug || '').trim();
+      var city = String(loc.city || '').trim().toLowerCase();
+      if (slug && text.indexOf(slug.replace(/-/g, ' ')) >= 0) return slug;
+      if (slug && text.indexOf(slug) >= 0) return slug;
+      if (city && text.indexOf(city) >= 0) return slug;
+    }
+    return '';
+  }
+
+  function syntheticDeliveryOrder(job) {
+    var sourceId = String((job && job.source_order_id) || '').trim();
+    return {
+      id: sourceId || 'delivery:' + job.id,
+      ticket_number: sourceId ? sourceId.slice(0, 6).toUpperCase() : String(job.id || '').slice(0, 6).toUpperCase(),
+      order_ref: job.id,
+      fulfillment: 'delivery',
+      delivery_order_id: job.id,
+      delivery_status: job.status,
+      customer_name: job.customer_name,
+      customer_email: job.customer_email,
+      customer_user_id: job.customer_user_id,
+      dropoff_address: job.dropoff_address,
+      total: job.total,
+      currency: job.currency || 'TTD',
+      cart_json: job.cart_json,
+      notes: job.notes,
+      location_slug: inferLocationFromAddress(job.dropoff_address),
+      restaurant_name: job.restaurant_name,
+      created_at: job.created_at,
+      updated_at: job.updated_at,
+      status: String(job.status || '') === 'ready' ? 'ready' : 'open',
+      kitchen_print: true,
+      print_status: '',
+      _deliveryOnly: true,
+      _deliveryJob: job,
+    };
+  }
+
+  function attachDeliveryJobs(orders, jobs) {
+    var list = (orders || []).slice();
+    var seen = {};
+    list.forEach(function (order) {
+      if (order && order.id) seen[order.id] = 1;
+      var job = matchDeliveryJob(order, jobs);
+      if (job) {
+        order._deliveryJob = job;
+        if (!order.delivery_order_id) order.delivery_order_id = job.id;
+        if (!order.delivery_status) order.delivery_status = job.status;
+        if (!order.dropoff_address && job.dropoff_address) order.dropoff_address = job.dropoff_address;
+      }
+    });
+    (jobs || []).forEach(function (job) {
+      if (!isActiveDeliveryJob(job)) return;
+      var sourceId = String(job.source_order_id || '').trim();
+      if (sourceId && seen[sourceId]) return;
+      if (seen['delivery:' + job.id]) return;
+      var already = list.some(function (order) {
+        return order && String(order.delivery_order_id || '') === String(job.id);
+      });
+      if (already) return;
+      list.push(syntheticDeliveryOrder(job));
+    });
+    return list;
+  }
+
+  async function loadDeliveryJobs() {
+    if (!window.DeliveryClient || typeof window.DeliveryClient.listClientOrders !== 'function') {
+      lastDeliveryJobs = [];
+      return lastDeliveryJobs;
+    }
+    try {
+      var res = await window.DeliveryClient.listClientOrders();
+      lastDeliveryJobs = (res && res.orders) || [];
+    } catch (_) {
+      lastDeliveryJobs = lastDeliveryJobs || [];
+    }
+    return lastDeliveryJobs;
+  }
+
+  function afterPickup(status) {
+    return status === 'picked_up' || status === 'delivering';
   }
 
   function ageLabel(iso) {
@@ -229,7 +363,6 @@
       el.classList.toggle('is-active', on);
       el.setAttribute('aria-selected', on ? 'true' : 'false');
     });
-    paintDeliveryPanel();
   }
 
   function requestedOrdersLane() {
@@ -238,13 +371,6 @@
     } catch (e) {
       return '';
     }
-  }
-
-  function paintDeliveryPanel() {
-    var panel = $('ttms-delivery-orders-panel');
-    if (!panel) return;
-    var lane = selectedOrdersLane();
-    panel.hidden = lane !== 'delivery';
   }
 
   function focusRequestedTicket() {
@@ -309,7 +435,6 @@
       el.classList.toggle('is-active', on);
       el.setAttribute('aria-selected', on ? 'true' : 'false');
     });
-    paintDeliveryPanel();
     refresh();
   }
 
@@ -480,7 +605,14 @@
             o.handoff_code,
             o.closed_at,
             o.updated_at,
+            o._deliveryJob && o._deliveryJob.status,
           ].join(':');
+        })
+        .join('|') +
+      '|' +
+      (lastDeliveryJobs || [])
+        .map(function (job) {
+          return [job && job.id, job && job.status, job && job.source_order_id].join(':');
         })
         .join('|')
     );
@@ -833,6 +965,86 @@
     if (open) loadReceiptsForOrder(orderId);
   }
 
+  function kitchenSection(order, closed) {
+    if (!kitchenOn(order)) return '';
+    var state = kitchenStatus(order);
+    return (
+      '<section class="dashboard-order-attach dashboard-order-attach--kitchen">' +
+      '<div class="dashboard-order-attach-head">' +
+      '<h3 class="dashboard-order-attach-title">Kitchen</h3>' +
+      '<span class="dashboard-order-attach-status is-' +
+      escapeHtml(state.kind) +
+      '">' +
+      escapeHtml(state.text) +
+      '</span>' +
+      '</div>' +
+      '<p class="dashboard-order-attach-copy">This ticket prints to the kitchen printer for its location.</p>' +
+      (order._deliveryOnly && String(order.id || '').indexOf('delivery:') === 0
+        ? ''
+        : '<div class="dashboard-order-attach-actions">' +
+          '<button type="button" class="btn-dash btn-dash-secondary" data-act="reprint">' +
+          escapeHtml(printActionLabel(order)) +
+          '</button>' +
+          '</div>') +
+      '</section>'
+    );
+  }
+
+  function deliverySection(order) {
+    var delivery = String((order && order.fulfillment) || '').toLowerCase() === 'delivery' || !!order._deliveryJob;
+    if (!delivery) return '';
+    var job = matchDeliveryJob(order);
+    var status = (job && job.status) || order.delivery_status || '';
+    var label = order.delivery_error ? 'Not started' : deliveryStatusLabel(status || (order.delivery_order_id ? 'created' : ''));
+    if (!order.delivery_order_id && !job) label = order.delivery_error ? 'Not started' : 'Not started';
+    var kind = order.delivery_error ? 'fail' : /delivered|completed/i.test(String(status)) ? 'ok' : 'wait';
+    var driver = job && job.selected_driver && (job.selected_driver.display_name || job.selected_driver.name);
+    var copy = [];
+    if (order.dropoff_address || (job && job.dropoff_address)) copy.push(order.dropoff_address || job.dropoff_address);
+    if (driver) copy.push('Driver ' + driver);
+    if (job && job.customer_phone) copy.push(job.customer_phone);
+    var actions = '';
+    if (job && job.id) {
+      if (job.status === 'awaiting_client') {
+        actions +=
+          '<button type="button" class="btn-dash btn-dash-primary" data-act="delivery-accept">Accept</button>' +
+          '<button type="button" class="btn-dash btn-dash-secondary" data-act="delivery-reject">Reject</button>';
+      }
+      if (job.status === 'preparing' || job.status === 'paid') {
+        actions +=
+          '<button type="button" class="btn-dash btn-dash-primary" data-act="delivery-ready">Mark delivery ready</button>';
+      }
+      if (job.status === 'ready') {
+        actions +=
+          '<button type="button" class="btn-dash btn-dash-secondary" data-act="scan-delivery">Driver scans receipt</button>';
+      }
+      if (['awaiting_client', 'preparing', 'ready', 'delivering', 'picked_up', 'payment_pending', 'paid', 'assigned', 'accepted'].indexOf(job.status) >= 0) {
+        actions +=
+          '<button type="button" class="btn-dash btn-dash-secondary" data-act="delivery-track">Track driver</button>';
+      }
+    } else if (String(order.fulfillment || '').toLowerCase() === 'delivery') {
+      actions +=
+        '<button type="button" class="btn-dash btn-dash-secondary" data-act="scan-delivery">Driver scan required</button>';
+    }
+    return (
+      '<section class="dashboard-order-attach dashboard-order-attach--delivery"' +
+      (job && job.id ? ' data-delivery-id="' + escapeHtml(job.id) + '"' : '') +
+      '>' +
+      '<div class="dashboard-order-attach-head">' +
+      '<h3 class="dashboard-order-attach-title">Delivery</h3>' +
+      '<span class="dashboard-order-attach-status is-' +
+      escapeHtml(kind) +
+      '">' +
+      escapeHtml(label) +
+      '</span>' +
+      '</div>' +
+      (copy.length ? '<p class="dashboard-order-attach-copy">' + escapeHtml(copy.join(' · ')) + '</p>' : '') +
+      (actions ? '<div class="dashboard-order-attach-actions">' + actions + '</div>' : '') +
+      '<div class="dashboard-order-delivery-track ttms-delivery-order-track" hidden></div>' +
+      '</section>'
+    );
+  }
+
   function renderTicket(o, enter) {
     var cartLines = parseCart(o);
     var lines = cartLines.length
@@ -859,33 +1071,31 @@
     var status = o.status || 'open';
     var closed = status === 'paid' || status === 'closed' || status === 'cancelled';
     var delivery = String(o.fulfillment || '').toLowerCase() === 'delivery';
+    var deliveryOnly = !!o._deliveryOnly;
     var canNotify = !!o.customer_user_id;
     var age = ageLabel(o.created_at);
     var primary = '';
-    if (!closed && status === 'open') {
+    if (!closed && !deliveryOnly && status === 'open') {
       primary =
         '<button type="button" class="btn-dash btn-dash-primary" data-act="ready">Mark ready</button>';
     }
-    if (!closed && !o.charged_at) {
+    if (!closed && !deliveryOnly && !o.charged_at) {
       primary +=
         '<button type="button" class="btn-dash btn-dash-secondary" data-act="charge">Charge</button>';
     }
-    if (!closed && !delivery) {
+    if (!closed && !deliveryOnly && !delivery) {
       primary +=
         '<button type="button" class="btn-dash btn-dash-primary" data-act="close">Close</button>';
     }
-    if (!closed && delivery) {
-      primary +=
-        '<button type="button" class="btn-dash btn-dash-secondary" data-act="scan-delivery">Driver scan required</button>';
-    }
     var loyverseBtn =
-      o.loyverse_receipt_mode && o.loyverse_receipt_mode !== 'off' && !o.loyverse_receipt_number
+      !deliveryOnly && o.loyverse_receipt_mode && o.loyverse_receipt_mode !== 'off' && !o.loyverse_receipt_number
         ? '<button type="button" class="btn-dash btn-dash-secondary" data-act="loyverse-resend">' +
           (o.loyverse_receipt_status === 'queued' || o.loyverse_error
             ? 'Retry Loyverse'
             : 'Send to Loyverse now') +
           '</button>'
         : '';
+    var job = matchDeliveryJob(o);
     return (
       '<article class="dashboard-order-ticket dashboard-order-ticket--' +
       escapeHtml(status) +
@@ -894,7 +1104,10 @@
       escapeHtml(o.id) +
       '" data-customer-user-id="' +
       escapeHtml(o.customer_user_id || '') +
-      '">' +
+      '"' +
+      (job && job.id ? ' data-delivery-id="' + escapeHtml(job.id) + '"' : '') +
+      (deliveryOnly ? ' data-delivery-only="1"' : '') +
+      '>' +
       '<div class="dashboard-order-ticket-head">' +
       '<strong class="dashboard-order-ticket-ref">#' +
       escapeHtml(o.ticket_number || o.order_ref) +
@@ -934,6 +1147,8 @@
         ? '<p class="dashboard-order-notes">' + escapeHtml(o.dropoff_address) + '</p>'
         : '') +
       (adapters ? '<p class="dashboard-order-adapters">' + adapters + '</p>' : '') +
+      kitchenSection(o, closed) +
+      deliverySection(o) +
       '<div class="dashboard-order-notify ' +
       (notifyOpenByOrderId[o.id] ? 'is-open' : 'is-collapsed') +
       '" data-order-notify="' +
@@ -971,11 +1186,15 @@
       '</div>' +
       '<div class="dashboard-order-actions">' +
       primary +
-      '<button type="button" class="btn-dash btn-dash-secondary" data-act="reprint">' +
-      escapeHtml(printActionLabel(o)) +
-      '</button>' +
+      (kitchenOn(o)
+        ? ''
+        : deliveryOnly
+          ? ''
+          : '<button type="button" class="btn-dash btn-dash-secondary" data-act="reprint">' +
+            escapeHtml(printActionLabel(o)) +
+            '</button>') +
       loyverseBtn +
-      (closed
+      (closed || deliveryOnly
         ? ''
         : '<button type="button" class="btn-dash btn-dash-secondary" data-act="cancel">Cancel</button>') +
       '</div>' +
@@ -1084,10 +1303,19 @@
       var filter = selectedOrdersStatus();
       var location = ($('dashboardOrdersLocation') && $('dashboardOrdersLocation').value) || '';
       var res = await window.OrderClient.listClient({ status: filter, location: location });
+      var jobs = await loadDeliveryJobs();
       if (seq !== refreshSeq) return;
       if (silent && ticketBusy) return;
-      var orders = filterOrdersForLane(res && res.orders ? res.orders : [], selectedOrdersLane());
-      var fingerprint = ordersFingerprint(orders, filter + '|' + selectedOrdersLane(), location);
+      var lane = selectedOrdersLane();
+      var merged = attachDeliveryJobs(res && res.orders ? res.orders : [], lane === 'closed' ? [] : jobs);
+      if (location) {
+        merged = merged.filter(function (order) {
+          var slug = orderLocationSlug(order);
+          return !slug || slug === location;
+        });
+      }
+      var orders = filterOrdersForLane(merged, lane);
+      var fingerprint = ordersFingerprint(orders, filter + '|' + lane, location);
       if (silent && fingerprint === lastFingerprint) return;
       lastOrdersCache = orders;
       renderOrders(orders, { animateAll: !silent && !opts.preserve });
@@ -1164,6 +1392,58 @@
     }
   }
 
+  function trackDeliveryJob(card, deliveryId) {
+    var job = null;
+    for (var i = 0; i < lastDeliveryJobs.length; i++) {
+      if (lastDeliveryJobs[i] && String(lastDeliveryJobs[i].id) === String(deliveryId)) {
+        job = lastDeliveryJobs[i];
+        break;
+      }
+    }
+    var track = card.querySelector('.dashboard-order-delivery-track');
+    if (!track) return;
+    var mapId = 'ttms-dash-track-' + deliveryId;
+    track.hidden = false;
+    track.id = mapId;
+    track.classList.add('ttms-delivery-map');
+    track.textContent = 'Connecting…';
+    function applyLoc(loc) {
+      if (!loc) {
+        if (!track.querySelector('.maplibregl-map')) {
+          track.textContent = 'No location yet';
+        }
+        return;
+      }
+      if (!window.TTMSDeliveryMap) {
+        track.textContent = 'Driver @ ' + loc.lat.toFixed(5) + ', ' + loc.lng.toFixed(5);
+        return;
+      }
+      TTMSDeliveryMap.setDriver(mapId, loc.lat, loc.lng, 'Driver');
+    }
+    if (window.TTMSDeliveryMap && job) {
+      TTMSDeliveryMap.mountTrack({
+        containerId: mapId,
+        restaurantLat: job.restaurant_lat,
+        restaurantLng: job.restaurant_lng,
+        restaurantLabel: job.restaurant_name || '',
+        dropoffLat: job.dropoff_lat,
+        dropoffLng: job.dropoff_lng,
+        dropoffLabel: job.dropoff_address || 'Drop-off',
+        afterPickup: afterPickup(job.status),
+      }).catch(function () {
+        track.textContent = 'Map unavailable';
+      });
+    }
+    if (!window.DeliveryClient) return;
+    DeliveryClient.track(deliveryId).then(function (t) {
+      applyLoc(t && t.location);
+    });
+    DeliveryClient.connectTrackWS(deliveryId, function (msg) {
+      if (msg && msg.location) applyLoc(msg.location);
+      else if (msg && msg.type === 'driver_location' && msg.location) applyLoc(msg.location);
+    });
+  }
+
   async function onAction(e) {
     var form = e.target.closest('[data-act-form="notify"]');
     if (form && e.target.closest('[data-act="notify"]') && e.type === 'click') {
@@ -1176,8 +1456,35 @@
     if (!card) return;
     var id = card.getAttribute('data-id');
     var act = btn.getAttribute('data-act');
+    var deliveryId = card.getAttribute('data-delivery-id') || '';
     if (act === 'notify-toggle') {
       setNotifyPanelOpen(id, !notifyOpenByOrderId[id]);
+      return;
+    }
+    if (act === 'scan-delivery') {
+      alert('This delivery closes when the driver scans the receipt QR. The customer can scan that same QR to collect at the restaurant.');
+      return;
+    }
+    if (act === 'delivery-accept' || act === 'delivery-reject' || act === 'delivery-ready' || act === 'delivery-track') {
+      if (!deliveryId || !window.DeliveryClient) {
+        alert('Delivery is not available for this ticket.');
+        return;
+      }
+      btn.disabled = true;
+      try {
+        if (act === 'delivery-accept') await window.DeliveryClient.clientAccept(deliveryId, true);
+        if (act === 'delivery-reject') await window.DeliveryClient.clientReject(deliveryId, 'Declined by restaurant');
+        if (act === 'delivery-ready') await window.DeliveryClient.markReady(deliveryId);
+        if (act === 'delivery-track') {
+          trackDeliveryJob(card, deliveryId);
+          btn.disabled = false;
+          return;
+        }
+        await refresh({ preserve: true });
+      } catch (err) {
+        alert(err.message || 'Delivery action failed');
+        btn.disabled = false;
+      }
       return;
     }
     var needsConfirm = act === 'charge' || act === 'cancel' || act === 'close';
@@ -1191,11 +1498,6 @@
       if (act === 'ready') await window.OrderClient.ready(id);
       if (act === 'charge') await window.OrderClient.charge(id);
       if (act === 'close') await window.OrderClient.close(id, 'closed by staff');
-      if (act === 'scan-delivery') {
-        alert('This delivery closes when the driver scans the receipt QR.');
-        btn.disabled = false;
-        return;
-      }
       if (act === 'reprint') await window.OrderClient.reprint(id);
       if (act === 'loyverse-resend') {
         var order = findCachedOrder(id);
@@ -1272,15 +1574,26 @@
       list.addEventListener('submit', onNotifySubmit);
     }
     var refreshBtn = $('ttms-orders-refresh');
-    if (refreshBtn) refreshBtn.addEventListener('click', refresh);
+    if (refreshBtn) {
+      refreshBtn.addEventListener('click', function () {
+        var kitchenRefresh = $('ttms-kitchen-refresh');
+        if (kitchenRefresh) kitchenRefresh.click();
+        refresh();
+      });
+    }
     var filter = $('dashboardOrdersFilter');
     if (filter) filter.addEventListener('click', onOrdersStatusFilterClick);
     var location = $('dashboardOrdersLocation');
-    if (location) location.addEventListener('change', refresh);
+    if (location) {
+      location.addEventListener('change', function () {
+        var kitchenLoc = $('dashboardKitchenLocation');
+        if (kitchenLoc) kitchenLoc.value = location.value;
+        refresh();
+      });
+    }
     fillLocationFilter();
     if (requestedOrderId()) selectOrdersLane('all');
     else if (requestedOrdersLane()) selectOrdersLane(requestedOrdersLane());
-    paintDeliveryPanel();
     await refresh();
     startPolling();
     document.addEventListener('visibilitychange', function () {
