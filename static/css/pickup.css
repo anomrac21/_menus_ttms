@@ -1,0 +1,166 @@
+.ttms-pickup {
+  min-height: calc(100vh - 8rem);
+  display: grid;
+  place-items: center;
+  padding: 2.5rem 1.25rem 6rem;
+}
+
+.ttms-pickup__stage {
+  position: relative;
+  width: min(28rem, 100%);
+  text-align: center;
+  padding: 2.4rem 1.4rem 1.8rem;
+  border-radius: 28px;
+  background: color-mix(in srgb, var(--dash-surface, #1b2430) 88%, transparent);
+  color: var(--dash-ink, #f4f7fb);
+  box-shadow: 0 24px 70px color-mix(in srgb, #000 35%, transparent);
+  overflow: hidden;
+}
+
+.ttms-pickup__kicker {
+  margin: 0.4rem 0 0.2rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  font-weight: 750;
+  color: var(--dash-ink-muted, #9aa6b2);
+}
+
+.ttms-pickup__stage h1 {
+  margin: 0.2rem 0 0.45rem;
+  font-size: clamp(2rem, 8vw, 3.1rem);
+  line-height: 1.05;
+}
+
+.ttms-pickup__stage p {
+  margin: 0 auto;
+  max-width: 22rem;
+  font-size: 1.05rem;
+}
+
+.ttms-pickup__mark {
+  width: 8.5rem;
+  height: 8.5rem;
+  margin: 0 auto;
+}
+
+.ttms-pickup__mark svg {
+  width: 100%;
+  height: 100%;
+}
+
+.ttms-pickup__ring,
+.ttms-pickup__tick {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ttms-pickup__stage[data-state="checking"] {
+  color: #d7e3f0;
+}
+
+.ttms-pickup__stage[data-state="checking"] .ttms-pickup__ring {
+  stroke-dasharray: 40 220;
+  animation: ttms-pickup-spin 0.9s linear infinite;
+  transform-origin: 60px 60px;
+}
+
+.ttms-pickup__stage[data-state="ok"] {
+  color: #e8fff3;
+  background: radial-gradient(circle at 50% 18%, #1f8a52 0, #123024 42%, #0e1a16 100%);
+}
+
+.ttms-pickup__tick {
+  stroke-dasharray: 90;
+  stroke-dashoffset: 0;
+}
+
+.ttms-pickup__stage[data-state="ok"] .ttms-pickup__tick {
+  animation: ttms-pickup-draw 0.55s 0.15s ease both;
+}
+
+@keyframes ttms-pickup-draw {
+  from { stroke-dashoffset: 90; }
+  to { stroke-dashoffset: 0; }
+}
+
+.ttms-pickup__stage[data-state="ok"] .ttms-pickup__ring {
+  animation: ttms-pickup-pop 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ttms-pickup__stage[data-state="done"] {
+  background: radial-gradient(circle at 50% 18%, #24507a 0, #152033 55%, #101820 100%);
+}
+
+.ttms-pickup__stage[data-state="fail"] {
+  background: radial-gradient(circle at 50% 18%, #8a3030 0, #2a1616 55%, #160f12 100%);
+}
+
+.ttms-pickup__burst span {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: #ffe08a;
+  opacity: 0;
+}
+
+.ttms-pickup__stage[data-state="ok"] .ttms-pickup__burst span {
+  animation: ttms-pickup-spark 0.9s ease-out forwards;
+}
+
+.ttms-pickup__burst span:nth-child(1) { --x: -70px; --y: -20px; }
+.ttms-pickup__burst span:nth-child(2) { --x: 74px; --y: -16px; animation-delay: 0.04s; }
+.ttms-pickup__burst span:nth-child(3) { --x: -40px; --y: -78px; animation-delay: 0.08s; }
+.ttms-pickup__burst span:nth-child(4) { --x: 46px; --y: -82px; animation-delay: 0.02s; }
+.ttms-pickup__burst span:nth-child(5) { --x: -96px; --y: 24px; animation-delay: 0.06s; }
+.ttms-pickup__burst span:nth-child(6) { --x: 98px; --y: 28px; animation-delay: 0.1s; }
+.ttms-pickup__burst span:nth-child(7) { --x: 8px; --y: -96px; animation-delay: 0.12s; }
+.ttms-pickup__burst span:nth-child(8) { --x: -8px; --y: 70px; animation-delay: 0.05s; }
+
+.ttms-pickup__home {
+  display: inline-flex;
+  margin-top: 1.4rem;
+  padding: 0.7rem 1.1rem;
+  border-radius: 999px;
+  background: #fff;
+  color: #142033;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+@keyframes ttms-pickup-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes ttms-pickup-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes ttms-pickup-pop {
+  0% { transform: scale(0.6); }
+  70% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+@keyframes ttms-pickup-spark {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.4); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--x)), calc(-50% + var(--y))) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ttms-pickup__stage[data-state="checking"] .ttms-pickup__ring,
+  .ttms-pickup__stage[data-state="ok"] .ttms-pickup__tick,
+  .ttms-pickup__stage[data-state="ok"] .ttms-pickup__ring,
+  .ttms-pickup__stage[data-state="ok"] .ttms-pickup__burst span {
+    animation: none;
+  }
+  .ttms-pickup__stage[data-state="ok"] .ttms-pickup__tick {
+    stroke-dashoffset: 0;
+  }
+}

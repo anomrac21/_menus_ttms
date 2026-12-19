@@ -125,7 +125,25 @@
 
   function kitchenOn(order) {
     var print = String((order && order.print_status) || '').toLowerCase();
+    var status = String((order && order.status) || '').toLowerCase();
+    if ((status === 'cancelled' || status === 'closed' || status === 'paid') && (!print || print === 'skipped')) {
+      return false;
+    }
     return !!(order && order.kitchen_print !== false && print !== 'skipped');
+  }
+
+  function leftoverDelivery(order) {
+    var status = String((order && order.status) || '').toLowerCase();
+    var job = (order && order._deliveryJob) || null;
+    return (status === 'cancelled' || status === 'closed' || status === 'paid') && isActiveDeliveryJob(job);
+  }
+
+  function pickupLink(order) {
+    var code = String((order && order.handoff_code) || '').trim().toUpperCase();
+    if (!code) return '';
+    var host = String((order && order.client_domain) || window.location.hostname || '').replace(/^https?:\/\//, '').trim();
+    if (!host) return code;
+    return 'https://' + host + '/pickup/?code=' + encodeURIComponent(code);
   }
 
   function kitchenStatus(order) {
@@ -219,6 +237,35 @@
       });
       if (already) return;
       list.push(syntheticDeliveryOrder(job));
+    });
+    return list;
+  }
+
+  async function hydrateMissingSources(orders, jobs) {
+    var list = (orders || []).slice();
+    var seen = {};
+    list.forEach(function (order) {
+      if (order && order.id) seen[order.id] = 1;
+    });
+    if (!window.OrderClient || typeof window.OrderClient.get !== 'function') return list;
+    var missing = [];
+    (jobs || []).forEach(function (job) {
+      var id = String((job && job.source_order_id) || '').trim();
+      if (id && !seen[id]) {
+        seen[id] = 1;
+        missing.push(id);
+      }
+    });
+    if (!missing.length) return list;
+    var found = await Promise.all(
+      missing.map(function (id) {
+        return window.OrderClient.get(id).catch(function () {
+          return null;
+        });
+      })
+    );
+    found.forEach(function (order) {
+      if (order && order.id) list.push(order);
     });
     return list;
   }
@@ -1014,9 +1061,12 @@
         actions +=
           '<button type="button" class="btn-dash btn-dash-primary" data-act="delivery-ready">Mark delivery ready</button>';
       }
-      if (job.status === 'ready') {
+      actions +=
+        '<button type="button" class="btn-dash btn-dash-secondary" data-act="show-qr">Show pickup QR</button>' +
+        '<button type="button" class="btn-dash btn-dash-primary" data-act="scan-code">Scan code</button>';
+      if (leftoverDelivery(order) || job.status === 'ready') {
         actions +=
-          '<button type="button" class="btn-dash btn-dash-secondary" data-act="scan-delivery">Driver scans receipt</button>';
+          '<button type="button" class="btn-dash btn-dash-secondary" data-act="close-delivery">Close ticket</button>';
       }
       if (['awaiting_client', 'preparing', 'ready', 'delivering', 'picked_up', 'payment_pending', 'paid', 'assigned', 'accepted'].indexOf(job.status) >= 0) {
         actions +=
@@ -1083,9 +1133,16 @@
       primary +=
         '<button type="button" class="btn-dash btn-dash-secondary" data-act="charge">Charge</button>';
     }
-    if (!closed && !deliveryOnly && !delivery) {
+    if ((!closed && !deliveryOnly && !delivery) || leftoverDelivery(o)) {
       primary +=
-        '<button type="button" class="btn-dash btn-dash-primary" data-act="close">Close</button>';
+        '<button type="button" class="btn-dash btn-dash-primary" data-act="close">' +
+        (leftoverDelivery(o) ? 'Close leftover' : 'Close') +
+        '</button>';
+    }
+    if (!delivery && pickupLink(o) && !closed) {
+      primary +=
+        '<button type="button" class="btn-dash btn-dash-secondary" data-act="show-qr">Show pickup QR</button>' +
+        '<button type="button" class="btn-dash btn-dash-secondary" data-act="scan-code">Scan code</button>';
     }
     var loyverseBtn =
       !deliveryOnly && o.loyverse_receipt_mode && o.loyverse_receipt_mode !== 'off' && !o.loyverse_receipt_number
@@ -1307,7 +1364,9 @@
       if (seq !== refreshSeq) return;
       if (silent && ticketBusy) return;
       var lane = selectedOrdersLane();
-      var merged = attachDeliveryJobs(res && res.orders ? res.orders : [], lane === 'closed' ? [] : jobs);
+      var listed = res && res.orders ? res.orders : [];
+      if (lane !== 'closed') listed = await hydrateMissingSources(listed, jobs);
+      var merged = attachDeliveryJobs(listed, lane === 'closed' ? [] : jobs);
       if (location) {
         merged = merged.filter(function (order) {
           var slug = orderLocationSlug(order);
@@ -1392,6 +1451,119 @@
     }
   }
 
+  function ensureQrBox() {
+    var box = document.getElementById('ttms-orders-qr');
+    if (box) return box;
+    box = document.createElement('div');
+    box.id = 'ttms-orders-qr';
+    box.className = 'ttms-orders-qr';
+    box.hidden = true;
+    box.innerHTML =
+      '<div class="ttms-orders-qr__card" role="dialog" aria-modal="true" aria-labelledby="ttms-orders-qr-title">' +
+      '<h3 id="ttms-orders-qr-title">Pickup code</h3>' +
+      '<p id="ttms-orders-qr-code" class="ttms-orders-qr__code"></p>' +
+      '<p>The driver or the customer scans this code. That closes the ticket.</p>' +
+      '<img id="ttms-orders-qr-img" alt="Pickup code" width="240" height="240">' +
+      '<button type="button" class="btn-dash btn-dash-secondary" id="ttms-orders-qr-close">Hide code</button>' +
+      '</div>';
+    document.body.appendChild(box);
+    box.querySelector('#ttms-orders-qr-close').addEventListener('click', function () {
+      box.hidden = true;
+    });
+    return box;
+  }
+
+  function showPickupQr(order) {
+    var code = String((order && order.handoff_code) || '').trim().toUpperCase();
+    var link = pickupLink(order);
+    if (!code) {
+      alert('This ticket has no pickup code yet. Refresh the inbox, then try again.');
+      return;
+    }
+    var box = ensureQrBox();
+    var codeEl = document.getElementById('ttms-orders-qr-code');
+    var img = document.getElementById('ttms-orders-qr-img');
+    if (codeEl) codeEl.textContent = code;
+    if (img) img.src = window.TTMSCode && typeof window.TTMSCode.draw === 'function' ? window.TTMSCode.draw(link || code) : '';
+    box.hidden = false;
+  }
+
+  var staffScanSession = null;
+
+  function stopStaffScan() {
+    if (staffScanSession) {
+      staffScanSession.stop();
+      staffScanSession = null;
+    }
+    var box = document.getElementById('ttms-orders-scan-box');
+    if (box) box.hidden = true;
+  }
+
+  function ensureScanBox() {
+    var box = document.getElementById('ttms-orders-scan-box');
+    if (box) return box;
+    box = document.createElement('div');
+    box.id = 'ttms-orders-scan-box';
+    box.className = 'ttms-orders-scan';
+    box.hidden = true;
+    box.innerHTML =
+      '<video id="ttms-orders-scan-video" class="ttms-scan-source" playsinline webkit-playsinline autoplay muted></video>' +
+      '<div class="ttms-orders-scan__bar">' +
+      '<p id="ttms-orders-scan-status">Point the camera at the receipt code</p>' +
+      '<label>Code<input id="ttms-orders-scan-type" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>' +
+      '<button type="button" class="btn-dash btn-dash-primary" id="ttms-orders-scan-use">Use code</button>' +
+      '<button type="button" class="btn-dash btn-dash-secondary" id="ttms-orders-scan-close">Close</button>' +
+      '</div>';
+    document.body.appendChild(box);
+    box.querySelector('#ttms-orders-scan-close').addEventListener('click', stopStaffScan);
+    return box;
+  }
+
+  async function collectScannedCode(raw) {
+    if (!window.OrderClient || typeof window.OrderClient.pickup !== 'function') {
+      throw new Error('Order client failed to load.');
+    }
+    await window.OrderClient.pickup(raw);
+    stopStaffScan();
+    await refresh({ preserve: true });
+  }
+
+  function openStaffScan() {
+    var box = ensureScanBox();
+    var video = document.getElementById('ttms-orders-scan-video');
+    var status = document.getElementById('ttms-orders-scan-status');
+    var typed = document.getElementById('ttms-orders-scan-type');
+    var use = document.getElementById('ttms-orders-scan-use');
+    stopStaffScan();
+    box.hidden = false;
+    if (typed) typed.value = '';
+    if (status) status.textContent = 'Point the camera at the receipt code';
+    function take(token) {
+      if (status) status.textContent = 'Checking code';
+      collectScannedCode(token).catch(function (err) {
+        if (status) status.textContent = (err && err.message) || 'That code did not close a ticket';
+      });
+    }
+    if (use) {
+      use.onclick = function () {
+        var code = typed && typed.value ? typed.value.trim() : '';
+        if (!code) {
+          if (status) status.textContent = 'Type the 6 character code';
+          return;
+        }
+        take(code);
+      };
+    }
+    if (!video || !window.TTMSCode || !TTMSCode.session) return;
+    staffScanSession = TTMSCode.session({
+      video: video,
+      onCode: function (token) { take(token); },
+    });
+    staffScanSession.open('').catch(function () {
+      if (status) status.textContent = 'Camera is off. Type the code.';
+    });
+  }
+
   function trackDeliveryJob(card, deliveryId) {
     var job = null;
     for (var i = 0; i < lastDeliveryJobs.length; i++) {
@@ -1461,8 +1633,27 @@
       setNotifyPanelOpen(id, !notifyOpenByOrderId[id]);
       return;
     }
-    if (act === 'scan-delivery') {
-      alert('This delivery closes when the driver scans the receipt QR. The customer can scan that same QR to collect at the restaurant.');
+    if (act === 'scan-delivery' || act === 'scan-code') {
+      openStaffScan();
+      return;
+    }
+    if (act === 'show-qr') {
+      showPickupQr(findCachedOrder(id));
+      return;
+    }
+    if (act === 'close-delivery') {
+      btn.disabled = true;
+      try {
+        if (id && String(id).indexOf('delivery:') !== 0 && window.OrderClient) {
+          await window.OrderClient.close(id, 'closed leftover delivery');
+        } else if (deliveryId && window.DeliveryClient && window.DeliveryClient.clientCollect) {
+          await window.DeliveryClient.clientCollect(deliveryId);
+        }
+        await refresh({ preserve: true });
+      } catch (err) {
+        alert(err.message || 'Could not close this ticket');
+        btn.disabled = false;
+      }
       return;
     }
     if (act === 'delivery-accept' || act === 'delivery-reject' || act === 'delivery-ready' || act === 'delivery-track') {
@@ -1573,6 +1764,8 @@
       list.addEventListener('click', onAction);
       list.addEventListener('submit', onNotifySubmit);
     }
+    var scanBtn = $('ttms-orders-scan');
+    if (scanBtn) scanBtn.addEventListener('click', openStaffScan);
     var refreshBtn = $('ttms-orders-refresh');
     if (refreshBtn) {
       refreshBtn.addEventListener('click', function () {

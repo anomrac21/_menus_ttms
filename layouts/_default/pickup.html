@@ -1,15 +1,36 @@
 {{ define "main" }}
-<main class="ttms-pickup" id="main" style="max-width:28rem;margin:3rem auto;padding:0 1.25rem;">
-  <h1>Collect order</h1>
-  <p id="ttms-pickup-status">Checking this pickup code…</p>
+<link rel="stylesheet" href="{{ partial "head/asset-url.html" "/css/pickup.css" }}">
+<main class="ttms-pickup" id="main">
+  <section class="ttms-pickup__stage" id="ttms-pickup-stage" data-state="checking" aria-live="polite">
+    <div class="ttms-pickup__burst" aria-hidden="true">
+      <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+    </div>
+    <div class="ttms-pickup__mark" aria-hidden="true">
+      <svg viewBox="0 0 120 120">
+        <circle class="ttms-pickup__ring" cx="60" cy="60" r="46"></circle>
+        <path class="ttms-pickup__tick" d="M36 62l16 16 32-34"></path>
+      </svg>
+    </div>
+    <p class="ttms-pickup__kicker">Collect order</p>
+    <h1 id="ttms-pickup-title">Checking this code</h1>
+    <p id="ttms-pickup-status">Looking up the ticket…</p>
+    <a class="ttms-pickup__home" href="/">Back to the menu</a>
+  </section>
 </main>
 <script src="{{ partial "head/asset-url.html" "/js/order-client.js" }}" defer></script>
 <script>
 document.addEventListener('DOMContentLoaded', async function () {
+  var stage = document.getElementById('ttms-pickup-stage');
+  var title = document.getElementById('ttms-pickup-title');
   var status = document.getElementById('ttms-pickup-status');
+  function paint(state, heading, message) {
+    if (stage) stage.setAttribute('data-state', state);
+    if (title) title.textContent = heading;
+    if (status) status.textContent = message;
+  }
   var code = new URLSearchParams(window.location.search).get('code') || '';
   if (!code) {
-    status.textContent = 'This pickup link is missing a code.';
+    paint('fail', 'No code', 'This pickup link is missing a code.');
     return;
   }
   var signedIn = window.OrderClient && typeof window.OrderClient.ensureSignedIn === 'function'
@@ -22,12 +43,15 @@ document.addEventListener('DOMContentLoaded', async function () {
     window.location.href = '/login/';
     return;
   }
-  status.textContent = 'Collecting order ' + code + '…';
+  paint('checking', 'Collecting', 'Closing ticket ' + code + '…');
   try {
-    await window.OrderClient.pickup(code);
-    status.textContent = 'Order collected. This ticket is closed.';
+    var order = await window.OrderClient.pickup(code);
+    var ticket = order && (order.ticket_number || order.order_ref) ? '#' + (order.ticket_number || order.order_ref) : 'This order';
+    paint('ok', 'Collected', ticket + ' is closed. Thank you.');
   } catch (err) {
-    status.textContent = (err && err.message) || 'Could not collect this order.';
+    var message = (err && err.message) || 'Could not collect this order.';
+    var already = /not open|already|closed|invalid status/i.test(message);
+    paint(already ? 'done' : 'fail', already ? 'Already collected' : 'Not collected', message);
   }
 });
 </script>

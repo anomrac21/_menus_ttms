@@ -618,11 +618,17 @@
       (lines ? '<div class="cart-order-row__lines">' + escapeHtml(lines) + '</div>' : '') +
       '</button>' +
       (o.handoff_code && (o.status === 'open' || o.status === 'ready')
-        ? '<a class="cart-order-row__pickup" href="/pickup/?code=' +
-          encodeURIComponent(o.handoff_code) +
-          '">Pick up with code ' +
+        ? '<div class="cart-order-row__tools">' +
+          '<button type="button" class="cart-order-row__tool js-order-show-qr" data-code="' +
           escapeHtml(o.handoff_code) +
-          '</a>'
+          '" data-domain="' +
+          escapeHtml(o.client_domain || '') +
+          '">Show pickup QR</button>' +
+          '<a class="cart-order-row__pickup" href="/pickup/?code=' +
+          encodeURIComponent(o.handoff_code) +
+          '">Collect ' +
+          escapeHtml(o.handoff_code) +
+          '</a></div>'
         : '') +
       '</li>'
     );
@@ -739,6 +745,10 @@
       });
       html += '</ul></section>';
     }
+    html +=
+      '<div class="cart-orders-scanbar">' +
+      '<button type="button" class="cart-orders-scan" id="cartOrdersScan">Scan a pickup code</button>' +
+      '</div>';
     appendGroup('active', 'Active', active);
     CART_ORDER_GROUPS.forEach(function (g) {
       appendGroup(g.key, g.label, buckets[g.key]);
@@ -810,7 +820,110 @@
     global.closeCart._ttmsOrdersWrapped = true;
   }
 
+  var customerScanSession = null;
+
+  function pickupUrl(code, domain) {
+    var host = String(domain || window.location.hostname || '').replace(/^https?:\/\//, '').trim();
+    var shown = String(code || '').trim().toUpperCase();
+    if (!host || !shown) return shown;
+    return 'https://' + host + '/pickup/?code=' + encodeURIComponent(shown);
+  }
+
+  function showCustomerQr(code, domain) {
+    var shown = String(code || '').trim().toUpperCase();
+    if (!shown) return;
+    var box = document.getElementById('ttms-customer-qr');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'ttms-customer-qr';
+      box.className = 'ttms-customer-qr';
+      box.innerHTML =
+        '<div class="ttms-customer-qr__card" role="dialog" aria-modal="true">' +
+        '<h3>Pickup code</h3>' +
+        '<p class="ttms-customer-qr__code"></p>' +
+        '<img alt="Pickup code" width="240" height="240">' +
+        '<button type="button">Hide code</button></div>';
+      document.body.appendChild(box);
+      box.querySelector('button').addEventListener('click', function () {
+        box.hidden = true;
+      });
+    }
+    box.querySelector('.ttms-customer-qr__code').textContent = shown;
+    var img = box.querySelector('img');
+    img.src = window.TTMSCode && TTMSCode.draw ? TTMSCode.draw(pickupUrl(shown, domain)) : '';
+    box.hidden = false;
+  }
+
+  function stopCustomerScan() {
+    if (customerScanSession) {
+      customerScanSession.stop();
+      customerScanSession = null;
+    }
+    var box = document.getElementById('ttms-customer-scan');
+    if (box) box.hidden = true;
+  }
+
+  function openCustomerScan() {
+    var box = document.getElementById('ttms-customer-scan');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'ttms-customer-scan';
+      box.className = 'ttms-customer-scan';
+      box.innerHTML =
+        '<video class="ttms-scan-source" playsinline webkit-playsinline autoplay muted></video>' +
+        '<div class="ttms-customer-scan__bar">' +
+        '<p>Point the camera at the receipt code</p>' +
+        '<label>Code<input maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>' +
+        '<button type="button" class="ttms-customer-scan__use">Use code</button>' +
+        '<button type="button" class="ttms-customer-scan__close">Close</button></div>';
+      document.body.appendChild(box);
+      box.querySelector('.ttms-customer-scan__close').addEventListener('click', stopCustomerScan);
+    }
+    var video = box.querySelector('video');
+    var status = box.querySelector('p');
+    var typed = box.querySelector('input');
+    stopCustomerScan();
+    box.hidden = false;
+    if (typed) typed.value = '';
+    function take(token) {
+      var code = String(token || '').trim();
+      if (!code) return;
+      stopCustomerScan();
+      window.location.href = '/pickup/?code=' + encodeURIComponent(code);
+    }
+    box.querySelector('.ttms-customer-scan__use').onclick = function () {
+      var code = typed && typed.value ? typed.value.trim() : '';
+      if (!code) {
+        if (status) status.textContent = 'Type the 6 character code';
+        return;
+      }
+      take(code);
+    };
+    if (!video || !window.TTMSCode || !TTMSCode.session) return;
+    customerScanSession = TTMSCode.session({
+      video: video,
+      onCode: function (token) { take(token); },
+    });
+    customerScanSession.open('').catch(function () {
+      if (status) status.textContent = 'Camera is off. Type the code.';
+    });
+  }
+
   function handleDelegatedClick(event) {
+    var qr = event.target && event.target.closest('.js-order-show-qr');
+    if (qr) {
+      event.preventDefault();
+      event.stopPropagation();
+      showCustomerQr(qr.getAttribute('data-code'), qr.getAttribute('data-domain'));
+      return;
+    }
+    var scan = event.target && event.target.closest('#cartOrdersScan');
+    if (scan) {
+      event.preventDefault();
+      event.stopPropagation();
+      openCustomerScan();
+      return;
+    }
     var btn = event.target && event.target.closest('.js-customer-order[data-order-id]');
     if (!btn) return;
     var id = btn.getAttribute('data-order-id');

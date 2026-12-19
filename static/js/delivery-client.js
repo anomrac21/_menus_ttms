@@ -207,6 +207,14 @@
         reason: reason || '',
       });
     },
+    clientCollect: function (orderId) {
+      return request('POST', '/orders/' + encodeURIComponent(orderId) + '/client-collect', {});
+    },
+    clientCancel: function (orderId, reason) {
+      return request('POST', '/orders/' + encodeURIComponent(orderId) + '/client-cancel', {
+        reason: reason || '',
+      });
+    },
     clientReject: function (orderId, reason) {
       return request('POST', '/orders/' + encodeURIComponent(orderId) + '/client-reject', {
         reason: reason || '',

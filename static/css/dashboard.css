@@ -2495,6 +2495,43 @@ html:has(.dashboard-control-room)::after {
   overflow: hidden;
 }
 
+.ttms-orders-qr,
+.ttms-orders-scan {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, #000 62%, transparent);
+  padding: 1rem;
+}
+
+.ttms-orders-qr[hidden],
+.ttms-orders-scan[hidden] {
+  display: none !important;
+}
+
+.ttms-orders-qr__card,
+.ttms-orders-scan__bar {
+  width: min(24rem, 100%);
+  border-radius: 18px;
+  background: var(--dash-surface);
+  color: var(--dash-ink);
+  padding: 1.1rem;
+  text-align: center;
+}
+
+.ttms-orders-qr__code {
+  font-size: 1.8rem;
+  letter-spacing: 0.18em;
+  font-weight: 800;
+}
+
+.ttms-orders-scan video {
+  width: min(24rem, 100%);
+  border-radius: 18px;
+}
+
 .dashboard-order-notify {
   margin-top: 0.85rem;
   border-radius: 12px;
