@@ -377,6 +377,9 @@
       if (opts.status) q.push('status=' + encodeURIComponent(opts.status));
       if (opts.printStatus) q.push('print_status=' + encodeURIComponent(opts.printStatus));
       if (opts.location) q.push('location=' + encodeURIComponent(opts.location));
+      if (opts.from) q.push('from=' + encodeURIComponent(opts.from));
+      if (opts.to) q.push('to=' + encodeURIComponent(opts.to));
+      if (opts.days) q.push('days=' + encodeURIComponent(opts.days));
       return request('GET', '/client/orders' + (q.length ? '?' + q.join('&') : ''));
     },
     getPayout: function () {

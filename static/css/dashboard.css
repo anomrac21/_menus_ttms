@@ -1943,6 +1943,15 @@ html:has(.dashboard-control-room)::after {
   align-items: center;
 }
 
+.dashboard-orders-range-bar {
+  flex: 1 1 100%;
+  margin: 0.15rem 0 0;
+}
+
+.dashboard-orders-range-bar[hidden] {
+  display: none;
+}
+
 .dashboard-orders-status-filter {
   appearance: none;
   min-height: 2.35rem;

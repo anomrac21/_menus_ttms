@@ -16,6 +16,8 @@
   var notifyLoadSeq = 0;
   var lastOrdersCache = [];
   var lastDeliveryJobs = [];
+  var finishedLeftovers = {};
+  var ordersPeriod = { days: 30 };
   var ACTIVE_DELIVERY = {
     awaiting_client: 1,
     preparing: 1,
@@ -214,9 +216,19 @@
     };
   }
 
-  function attachDeliveryJobs(orders, jobs) {
+  function ticketIsLive(order) {
+    var status = String((order && order.status) || '').toLowerCase();
+    return status === 'open' || status === 'ready' || !!(order && order._deliveryOnly);
+  }
+
+  function ticketIsHistoryLane(lane) {
+    return lane === 'closed' || lane === 'cancelled';
+  }
+
+  function attachDeliveryJobs(orders, jobs, ignoredSources) {
     var list = (orders || []).slice();
     var seen = {};
+    ignoredSources = ignoredSources || {};
     list.forEach(function (order) {
       if (order && order.id) seen[order.id] = 1;
       var job = matchDeliveryJob(order, jobs);
@@ -230,7 +242,7 @@
     (jobs || []).forEach(function (job) {
       if (!isActiveDeliveryJob(job)) return;
       var sourceId = String(job.source_order_id || '').trim();
-      if (sourceId && seen[sourceId]) return;
+      if (sourceId && (seen[sourceId] || ignoredSources[sourceId])) return;
       if (seen['delivery:' + job.id]) return;
       var already = list.some(function (order) {
         return order && String(order.delivery_order_id || '') === String(job.id);
@@ -241,13 +253,33 @@
     return list;
   }
 
-  async function hydrateMissingSources(orders, jobs) {
+  async function finishClosedLeftover(order) {
+    if (!order || !order.id || !window.OrderClient || typeof window.OrderClient.close !== 'function') return;
+    var status = String(order.status || '').toLowerCase();
+    if (status !== 'cancelled' && status !== 'closed' && status !== 'paid') return;
+    var job = matchDeliveryJob(order);
+    if (!isActiveDeliveryJob(job) && !String(order.delivery_order_id || '').trim()) return;
+    if (job && !isActiveDeliveryJob(job)) return;
+    var key = String(order.id);
+    if (finishedLeftovers[key]) return;
+    finishedLeftovers[key] = 1;
+    try {
+      await window.OrderClient.close(order.id, status === 'cancelled' ? 'cancelled leftover delivery' : 'closed leftover delivery');
+    } catch (_) {
+      finishedLeftovers[key] = 0;
+    }
+  }
+
+  async function hydrateMissingSources(orders, jobs, liveOnly) {
     var list = (orders || []).slice();
     var seen = {};
+    var ignoredSources = {};
     list.forEach(function (order) {
       if (order && order.id) seen[order.id] = 1;
     });
-    if (!window.OrderClient || typeof window.OrderClient.get !== 'function') return list;
+    if (!window.OrderClient || typeof window.OrderClient.get !== 'function') {
+      return { orders: list, ignoredSources: ignoredSources };
+    }
     var missing = [];
     (jobs || []).forEach(function (job) {
       var id = String((job && job.source_order_id) || '').trim();
@@ -256,7 +288,7 @@
         missing.push(id);
       }
     });
-    if (!missing.length) return list;
+    if (!missing.length) return { orders: list, ignoredSources: ignoredSources };
     var found = await Promise.all(
       missing.map(function (id) {
         return window.OrderClient.get(id).catch(function () {
@@ -264,10 +296,20 @@
         });
       })
     );
-    found.forEach(function (order) {
-      if (order && order.id) list.push(order);
-    });
-    return list;
+    for (var i = 0; i < found.length; i++) {
+      var order = found[i];
+      if (!order || !order.id) {
+        ignoredSources[missing[i]] = 1;
+        continue;
+      }
+      if (liveOnly && !ticketIsLive(order)) {
+        ignoredSources[order.id] = 1;
+        await finishClosedLeftover(order);
+        continue;
+      }
+      list.push(order);
+    }
+    return { orders: list, ignoredSources: ignoredSources };
   }
 
   async function loadDeliveryJobs() {
@@ -447,7 +489,83 @@
   }
 
   function selectedOrdersStatus() {
-    return selectedOrdersLane() === 'closed' ? 'closed' : '';
+    var lane = selectedOrdersLane();
+    if (lane === 'closed') return 'closed';
+    if (lane === 'cancelled') return 'cancelled';
+    return '';
+  }
+
+  function historyLaneSelected() {
+    return ticketIsHistoryLane(selectedOrdersLane());
+  }
+
+  function isoDate(d) {
+    var month = d.getMonth() + 1;
+    var day = d.getDate();
+    return d.getFullYear() + '-' + (month < 10 ? '0' : '') + month + '-' + (day < 10 ? '0' : '') + day;
+  }
+
+  function rollingPeriodDates(days) {
+    var to = new Date();
+    var from = new Date(to.getTime() - (Math.max(1, days) - 1) * 86400000);
+    return { from: isoDate(from), to: isoDate(to) };
+  }
+
+  function selectedOrdersPeriod() {
+    if (!historyLaneSelected()) return null;
+    if (ordersPeriod && ordersPeriod.from && ordersPeriod.to) {
+      return { from: ordersPeriod.from, to: ordersPeriod.to };
+    }
+    return { days: (ordersPeriod && ordersPeriod.days) || 30 };
+  }
+
+  function orderInPeriod(order, period) {
+    if (!period) return true;
+    var created = Date.parse((order && order.created_at) || '');
+    if (!created) return true;
+    if (period.from && period.to) {
+      var start = Date.parse(period.from + 'T00:00:00');
+      var end = Date.parse(period.to + 'T23:59:59.999');
+      return created >= start && created <= end;
+    }
+    var days = Number(period.days) || 30;
+    return created >= Date.now() - days * 86400000;
+  }
+
+  function paintOrdersPeriod() {
+    var bar = $('dashboardOrdersRangeBar');
+    var history = historyLaneSelected();
+    if (bar) bar.hidden = !history;
+    var period = ordersPeriod || { days: 30 };
+    var custom = !!(period.from && period.to);
+    document.querySelectorAll('#dashboardOrdersPeriodTabs [data-orders-days]').forEach(function (tab) {
+      var key = tab.getAttribute('data-orders-days');
+      var on = custom ? key === 'custom' : String(period.days) === String(key);
+      tab.classList.toggle('is-active', on);
+      tab.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    var dates = custom ? period : rollingPeriodDates(period.days || 30);
+    var fromEl = $('dashboardOrdersFrom');
+    var toEl = $('dashboardOrdersTo');
+    if (fromEl) fromEl.value = dates.from;
+    if (toEl) toEl.value = dates.to;
+  }
+
+  function showOrdersRangeError(message) {
+    var el = $('dashboardOrdersRangeError');
+    if (!el) return;
+    el.hidden = !message;
+    el.textContent = message || '';
+  }
+
+  function validateOrdersRange(from, to) {
+    if (!from || !to) return 'Choose a from date and a to date.';
+    if (from > to) return 'From date must be on or before to date.';
+    var start = Date.parse(from + 'T00:00:00');
+    var end = Date.parse(to + 'T00:00:00');
+    var span = Math.round((end - start) / 86400000) + 1;
+    if (span < 1 || span > 90) return 'Date range must be between 1 and 90 days.';
+    return '';
   }
 
   function orderLane(order) {
@@ -462,13 +580,28 @@
   }
 
   function filterOrdersForLane(orders, lane) {
-    if (!lane || lane === 'all' || lane === 'closed') return orders || [];
+    var list = orders || [];
+    if (!lane || lane === 'all') {
+      return list.filter(ticketIsLive);
+    }
+    if (lane === 'closed') {
+      return list.filter(function (order) {
+        var status = String((order && order.status) || '').toLowerCase();
+        return status === 'closed' || status === 'paid';
+      });
+    }
+    if (lane === 'cancelled') {
+      return list.filter(function (order) {
+        return String((order && order.status) || '').toLowerCase() === 'cancelled';
+      });
+    }
+    list = list.filter(ticketIsLive);
     if (lane === 'kitchen') {
-      return (orders || []).filter(function (order) {
+      return list.filter(function (order) {
         return order && order.kitchen_print !== false && String(order.print_status || '') !== 'skipped';
       });
     }
-    return (orders || []).filter(function (order) {
+    return list.filter(function (order) {
       return orderLane(order) === lane;
     });
   }
@@ -482,6 +615,7 @@
       el.classList.toggle('is-active', on);
       el.setAttribute('aria-selected', on ? 'true' : 'false');
     });
+    paintOrdersPeriod();
     refresh();
   }
 
@@ -1359,18 +1493,36 @@
     try {
       var filter = selectedOrdersStatus();
       var location = ($('dashboardOrdersLocation') && $('dashboardOrdersLocation').value) || '';
-      var res = await window.OrderClient.listClient({ status: filter, location: location });
+      var period = selectedOrdersPeriod();
+      var listOpts = { status: filter, location: location };
+      if (period && period.from && period.to) {
+        listOpts.from = period.from;
+        listOpts.to = period.to;
+      } else if (period && period.days) {
+        listOpts.days = period.days;
+      }
+      var res = await window.OrderClient.listClient(listOpts);
       var jobs = await loadDeliveryJobs();
       if (seq !== refreshSeq) return;
       if (silent && ticketBusy) return;
       var lane = selectedOrdersLane();
       var listed = res && res.orders ? res.orders : [];
-      if (lane !== 'closed') listed = await hydrateMissingSources(listed, jobs);
-      var merged = attachDeliveryJobs(listed, lane === 'closed' ? [] : jobs);
+      var ignoredSources = {};
+      if (!ticketIsHistoryLane(lane)) {
+        var hydrated = await hydrateMissingSources(listed, jobs, true);
+        listed = hydrated.orders;
+        ignoredSources = hydrated.ignoredSources;
+      }
+      var merged = attachDeliveryJobs(listed, ticketIsHistoryLane(lane) ? [] : jobs, ignoredSources);
       if (location) {
         merged = merged.filter(function (order) {
           var slug = orderLocationSlug(order);
           return !slug || slug === location;
+        });
+      }
+      if (period) {
+        merged = merged.filter(function (order) {
+          return orderInPeriod(order, period);
         });
       }
       var orders = filterOrdersForLane(merged, lane);
@@ -1776,6 +1928,43 @@
     }
     var filter = $('dashboardOrdersFilter');
     if (filter) filter.addEventListener('click', onOrdersStatusFilterClick);
+    var periodTabs = $('dashboardOrdersPeriodTabs');
+    if (periodTabs) {
+      periodTabs.addEventListener('click', function (event) {
+        var btn = event.target.closest('[data-orders-days]');
+        if (!btn || !periodTabs.contains(btn)) return;
+        var key = btn.getAttribute('data-orders-days');
+        if (key === 'custom') {
+          ordersPeriod = {
+            from: ($('dashboardOrdersFrom') && $('dashboardOrdersFrom').value) || rollingPeriodDates(30).from,
+            to: ($('dashboardOrdersTo') && $('dashboardOrdersTo').value) || rollingPeriodDates(30).to,
+          };
+          paintOrdersPeriod();
+          return;
+        }
+        var days = parseInt(key, 10);
+        if (!days) return;
+        ordersPeriod = { days: days };
+        showOrdersRangeError('');
+        paintOrdersPeriod();
+        refresh();
+      });
+    }
+    var rangeForm = $('dashboardOrdersRange');
+    if (rangeForm) {
+      rangeForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var from = ($('dashboardOrdersFrom') && $('dashboardOrdersFrom').value) || '';
+        var to = ($('dashboardOrdersTo') && $('dashboardOrdersTo').value) || '';
+        var message = validateOrdersRange(from, to);
+        showOrdersRangeError(message);
+        if (message) return;
+        ordersPeriod = { from: from, to: to };
+        paintOrdersPeriod();
+        refresh();
+      });
+    }
+    paintOrdersPeriod();
     var location = $('dashboardOrdersLocation');
     if (location) {
       location.addEventListener('change', function () {
@@ -1787,6 +1976,7 @@
     fillLocationFilter();
     if (requestedOrderId()) selectOrdersLane('all');
     else if (requestedOrdersLane()) selectOrdersLane(requestedOrdersLane());
+    paintOrdersPeriod();
     await refresh();
     startPolling();
     document.addEventListener('visibilitychange', function () {

@@ -20,7 +20,7 @@
             <i class="fa fa-ticket dashboard-orders-inbox-icon" aria-hidden="true"></i>
             Orders inbox
           </h2>
-          <p class="dashboard-card-desc dashboard-orders-status" id="dashboardOrdersStatus">Paid tickets stay here until pickup or a driver scan.</p>
+          <p class="dashboard-card-desc dashboard-orders-status" id="dashboardOrdersStatus">Paid tickets stay here until pickup or a driver scan. Cancelled tickets are on the Cancelled tab.</p>
           <p class="dashboard-orders-live" id="dashboardOrdersLive" hidden>Live</p>
         </div>
         <label class="dashboard-orders-filter">
@@ -36,6 +36,26 @@
           <button type="button" class="dashboard-orders-status-filter" role="tab" aria-selected="false" data-orders-lane="pickup" id="dashboardOrdersFilter-pickup">Pickup</button>
           <button type="button" class="dashboard-orders-status-filter" role="tab" aria-selected="false" data-orders-lane="delivery" id="dashboardOrdersFilter-delivery">Delivery</button>
           <button type="button" class="dashboard-orders-status-filter" role="tab" aria-selected="false" data-orders-lane="closed" id="dashboardOrdersFilter-closed">Closed</button>
+          <button type="button" class="dashboard-orders-status-filter" role="tab" aria-selected="false" data-orders-lane="cancelled" id="dashboardOrdersFilter-cancelled">Cancelled</button>
+        </div>
+        <div class="dashboard-analytics-range-bar dashboard-orders-range-bar" id="dashboardOrdersRangeBar" hidden>
+          <div class="dashboard-orders-hub-tabs dashboard-analytics-period-tabs" id="dashboardOrdersPeriodTabs" role="tablist" aria-label="Orders date range">
+            <button type="button" class="dashboard-orders-hub-tab" role="tab" data-orders-days="1" aria-selected="false">1 day</button>
+            <button type="button" class="dashboard-orders-hub-tab" role="tab" data-orders-days="7" aria-selected="false">7 days</button>
+            <button type="button" class="dashboard-orders-hub-tab is-active" role="tab" data-orders-days="30" aria-selected="true">30 days</button>
+            <button type="button" class="dashboard-orders-hub-tab" role="tab" data-orders-days="90" aria-selected="false">90 days</button>
+            <button type="button" class="dashboard-orders-hub-tab" role="tab" data-orders-days="custom" aria-selected="false">Custom</button>
+          </div>
+          <form class="dashboard-analytics-range" id="dashboardOrdersRange">
+            <label class="dashboard-analytics-range-field">From
+              <input type="date" name="from" id="dashboardOrdersFrom" autocomplete="off">
+            </label>
+            <label class="dashboard-analytics-range-field">To
+              <input type="date" name="to" id="dashboardOrdersTo" autocomplete="off">
+            </label>
+            <button type="submit" class="dashboard-analytics-range-apply">Apply</button>
+            <p class="dashboard-analytics-range-error" id="dashboardOrdersRangeError" hidden></p>
+          </form>
         </div>
         {{- if $deliveryOn }}
         <label class="ttms-delivery-auto-accept" for="ttms-delivery-auto-accept">
